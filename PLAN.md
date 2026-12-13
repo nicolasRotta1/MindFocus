@@ -1,15 +1,15 @@
 # Refatoração do MindFocus
 
-**Estado em 13/12/2026** — etapas 1A e 1B validadas localmente, inclusive com Docker, em `0131f56`. A próxima entrega é a etapa 2, começando pela edição do perfil.
+**Estado em 13/12/2026** — etapas 1A, 1B e 2 validadas localmente, inclusive com Docker. A próxima entrega é a etapa 3A, com migrações separadas por serviço.
 
-**CI remoto pendente** — o GitHub Actions bloqueou os seis jobs antes de iniciar os runners. Reexecutar o [workflow de 0131f56](https://github.com/nicolasRotta1/MindFocus/actions/runs/49170197148) quando a conta estiver liberada.
+**CI remoto** — o GitHub Actions bloqueou os seis jobs da [etapa 1](https://github.com/nicolasRotta1/MindFocus/actions/runs/49170197148) antes de iniciar os runners. Conferir o workflow da etapa 2 após o push.
 
 ## Ordem de execução
 
 | Prioridade | Entrega | Dependência |
 | --- | --- | --- |
-| Imediata | 2. Perfil e sessão | Usar os fluxos verificados em 1B e acrescentar o teste de edição do perfil. |
-| Alta | 3A. Migrações → 3B. Edição e progresso | 1B. Resolver as regras de histórico antes de alterar os cálculos. |
+| Imediata | 3A. Versionar o esquema | Partir das bases sintéticas usadas nas etapas 1B e 2. |
+| Alta | 3B. Edição e progresso | Concluir 3A e resolver as regras de histórico antes de alterar os cálculos. |
 | Média | 4. Dashboard e histórico | Usar as medições de 1B e os resultados esperados de 3B. |
 | Condicional | 5. Notificações | Investigar filas em 1B. Se houver perda de mensagens, antecipar a recuperação para logo após 3A. Caso contrário, seguir após 4. |
 | Fechamento | 6. Revisão integrada | Verificar as entregas anteriores em checkout limpo. |
@@ -98,12 +98,16 @@ O [medidor](infra/tests/metrics.mjs) serializa os GETs e calcula o delta de SELE
 
 ### 2. Alinhar sessão, perfil e contratos HTTP
 
-- [ ] Corrigir primeiro a edição do perfil. [Auth.ts](Front-end/src/Services/Auth.ts) envia `PATCH` e [UsuarioController](Back-end/habito-service/src/main/java/com/example/habito_service/controllers/UsuarioController.java) expõe `PUT /api/usuarios/atual`. Usar o contrato existente, revisar os campos obrigatórios para contas com um só contato e impedir confirmação de troca de senha enquanto o DTO ignorar esse campo.
-- [ ] Centralizar sessão e usuário atual no cliente Axios compartilhado pelas duas APIs. Hoje `fetchCurrentUser` converte qualquer erro em `null` e `PrivateRoute` descarta a sessão. Distinguir sessão expirada de indisponibilidade temporária. Uma falha de notificações deve permitir continuar usando hábitos.
-- [ ] Testar a exclusão da conta sintética com hábitos e registros diários. [Profile](Front-end/src/pages/Profile/profile.tsx) navega para o login após excluir, mas o cliente mantém o token. Limpar a sessão após sucesso e conferir a navegação ao recarregar. Registrar separadamente o destino das notificações, que pertencem ao outro serviço.
-- [ ] Definir DTOs e exemplos testados para login por identificador, perfil, hábitos, estatísticas e erros. Alinhar `totalConclusoes` e `concluidasEsteMes` com [Types.tsx](Front-end/src/Types.tsx). Reutilizar o tratamento global de erros e retirar detalhes internos das respostas.
+- [x] Unificar cadastro e edição pelo [contrato de perfil](Back-end/README.md#perfil). O PUT substitui os contatos e retorna o perfil salvo em JSON. Nome com 3 a 80 caracteres e pelo menos um contato são obrigatórios. O formulário removeu a troca de senha e a API rejeita campos desconhecidos.
+- [x] Compartilhar a [sessão](Front-end/src/Services/session.ts) e o perfil entre as rotas privadas. O [Axios](Front-end/src/config/api.ts) encerra a sessão em 401 autenticado da API de hábitos. Falhas de rede ou 503 permitem repetir a consulta. Um 401 de notificações mantém o acesso aos hábitos.
+- [x] Confirmar a exclusão com dados sintéticos. Um 503 mantém a sessão. Após sucesso, a tela volta ao login e continua nele ao recarregar ou abrir diretamente `/profile`. O logout também limpa o token local.
+- [x] Exercitar os [contratos HTTP](Back-end/README.md) de login, perfil, hábitos, estatísticas e erros. O DTO de estatísticas e [Types.tsx](Front-end/src/Types.tsx) usam `totalConclusoes` e `concluidasEsteMes`. O cartão semanal identifica o período correto. O tratamento global omite exceções, valores rejeitados e rastros de execução.
 
-**Aceite** — editar o nome, recarregar e conferir o valor persistido. Testar cadastro por cada contato suportado, dados inválidos, interrupção de rede, expiração e logout. Verificar que os dados dos dois usuários permanecem separados.
+**Validação** — [fluxos com três contas](infra/tests/flows.mjs) nos perfis Spring `default` e `docker`. Cadastro por e-mail em desktop e por telefone em 390 × 844, alteração do nome, recarga e conferência no perfil e cabeçalho. Também foram verificados dados inválidos, duplicidade, isolamento entre usuários, falha de rede e expiração. O Spring testou um token expirado em H2. O navegador simulou o 401. Lint e build passaram. O [registro do ESLint](Front-end/eslint-suppressions.json) caiu de 30 para 4 ocorrências.
+
+**Exclusão** — na conta de telefone, o MySQL passou de um usuário, um hábito e um registro diário para zero nas três tabelas. O perfil e os hábitos da conta de controle permaneceram intactos. A notificação da conta excluída continuou vinculada ao UUID no serviço de notificações. A confirmação informa essa retenção. Na etapa 5, decidir como tratar a retenção e a revogação entre serviços.
+
+**Medição no perfil Docker** — em ambos os cenários de 1B, `/api/usuarios/atual` passou de duas chamadas para uma, com dois SELECTs e 57 bytes. O teste verifica essa contagem HTTP. O dashboard totalizou 9 GETs, 87 SELECTs e 1.657 bytes com um hábito e 156 GETs, 3.174 SELECTs e 44.439 bytes com 50. O custo dos períodos de 7 e 30 dias permaneceu igual ao de 1B.
 
 ### 3. Preservar os dados e unificar o progresso
 

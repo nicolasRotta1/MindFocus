@@ -8,17 +8,26 @@ import { measure } from './metrics.mjs'
 const password = randomUUID()
 const email = 'browser@example.test'
 
-async function api(path, token, body) {
+async function api(path, token, body, method = body ? 'POST' : 'GET', expected) {
   const port = path.startsWith('/notifications') ? 18090 : 18080
   const headers = { 'Content-Type': 'application/json' }
   if (token) headers.Authorization = 'Bearer ' + token
   const response = await fetch('http://127.0.0.1:' + port + '/api' + path, {
-    method: body ? 'POST' : 'GET',
+    method,
     headers,
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   })
-  assert.ok(response.ok, path + ' retornou HTTP ' + response.status)
+  if (expected) assert.equal(response.status, expected, method + ' ' + path)
+  else assert.ok(response.ok, path + ' retornou HTTP ' + response.status)
+  if (!response.ok) {
+    const error = await response.json()
+    assert.deepEqual(Object.keys(error).sort(), ['error', 'errors', 'message', 'status', 'timestamp'])
+    assert.equal(error.status, expected)
+    assert.ok(error.message && error.timestamp)
+    assert.ok(!JSON.stringify(error).includes(password))
+    return error
+  }
   const content = await response.text()
   if (response.headers.get('content-type')?.includes('application/json')) return JSON.parse(content)
   return content
@@ -38,13 +47,41 @@ async function checkHttp() {
   const identifier = 'api@example.test'
   await api('/auth/register', null, { nome: 'Teste API', email: identifier, senha: password })
   const token = await login(identifier)
+  const profile = '/usuarios/atual'
+  const user = { nome: 'Teste API', email: identifier }
+  assert.deepEqual(await api(profile, token), user)
+  await api(profile, null, undefined, 'GET', 401)
+  await api('/auth/login', null, { senha: password }, 'POST', 400)
+  await api('/auth/login', null, { identificador: identifier, senha: randomUUID() }, 'POST', 401)
+  await api('/auth/register', null, { nome: user.nome, senha: password }, 'POST', 400)
+  await api('/auth/register', null, { ...user, senha: password }, 'POST', 409)
+  for (const fields of [{ nome: ' ' }, { email: 'invalido' }, { telefone: '123' }, { email: null }]) {
+    const error = await api(profile, token, { ...user, ...fields }, 'PUT', 400)
+    assert.ok(Object.keys(error.errors).length)
+  }
+  await api(profile, token, { ...user, senha: password }, 'PUT', 400)
+  assert.deepEqual(await api(profile, token), user)
+  const both = { ...user, telefone: '+5511900000001' }
+  assert.deepEqual(await api(profile, token, both, 'PUT'), both)
+  assert.deepEqual(await api(profile, token, { ...user, telefone: ' ' }, 'PUT'), user)
+  await api('/habitos', token, { nome: '' }, 'POST', 400)
   const habit = await createHabit(token, 'Leitura')
+  assert.deepEqual(habit, {
+    id: habit.id, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
+    progresso: 0, status: 'PENDENTE',
+    criadoEm: habit.criadoEm, atualizadoEm: habit.atualizadoEm,
+  })
+  assert.ok(habit.id && habit.criadoEm && habit.atualizadoEm)
   const path = '/habitos/' + habit.id
   const { data } = await api(path + '/concluir', token, {})
   assert.ok((await api(path + '/concluido-hoje', token)).concluidoHoje)
   const history = await api(path + '/historico?de=' + data + '&ate=' + data, token)
   assert.deepEqual(history.datasConcluidas, [data])
-  console.log('HTTP: cadastro, login, criação, conclusão e histórico OK')
+  assert.deepEqual(await api(path + '/stats', token), {
+    habitoId: habit.id, nomeHabito: habit.nome, streakAtual: 1, concluidoHoje: true,
+    totalConclusoes: 1, concluidasEsteMes: 1, historico: [data], dataConsulta: data,
+  })
+  console.log('HTTP: cadastro, login, perfil, validação, criação, conclusão, estatísticas e histórico OK')
   return token
 }
 
@@ -71,10 +108,7 @@ async function checkBrowser(page, frontend) {
   await page.fill('#confirmPassword', password)
   await page.click('button[type=submit]')
   await page.waitForURL('**/login')
-  await page.fill('#identifier', email)
-  await page.fill('#password', password)
-  await page.click('button[type=submit]')
-  await page.waitForURL('**/dashboard')
+  await signIn(page, email)
   await page.getByRole('button', { name: 'Adicionar hábito' }).click()
   await page.getByPlaceholder('Ex: Meditar').fill('Caminhar')
   await page.getByRole('button', { name: 'Salvar Hábito' }).click()
@@ -90,12 +124,140 @@ async function checkBrowser(page, frontend) {
   console.log('Navegador: cadastro, login, criação, conclusão, recarga e histórico OK')
 }
 
+async function signIn(page, identifier) {
+  await page.fill('#identifier', identifier)
+  await page.fill('#password', password)
+  await page.click('button[type=submit]')
+  await page.waitForURL('**/dashboard')
+  await page.locator('.mf-header-title').waitFor()
+}
+
+async function assertFits(page) {
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    'Rolagem horizontal em ' + new URL(page.url()).pathname)
+}
+
+async function editProfile(page, name) {
+  await page.getByRole('button', { name: 'Perfil', exact: true }).click()
+  await page.getByRole('button', { name: 'Editar Perfil' }).click()
+  assert.equal(await page.locator('input[type=password]').count(), 0)
+  await assertFits(page)
+  await page.fill('#nome', name)
+  await page.getByRole('button', { name: 'Salvar Alterações' }).click()
+  await page.locator('.profile-success').waitFor()
+  const updated = page.getByText(name, { exact: true })
+  await updated.waitFor()
+  await page.reload()
+  await updated.waitFor()
+  await assertFits(page)
+  await page.getByRole('button', { name: 'Voltar' }).click()
+  await page.getByText('Olá, ' + name, { exact: true }).waitFor()
+}
+
+async function assertSignedOut(page, frontend) {
+  await page.waitForURL('**/login')
+  assert.equal(await page.evaluate(() => localStorage.getItem('authToken') === null), true)
+  await page.reload()
+  await page.goto(frontend + '/profile')
+  await page.waitForURL('**/login')
+}
+
+async function checkSession(page, frontend) {
+  await editProfile(page, 'Perfil Desktop')
+  const profile = '**/api/usuarios/atual'
+  for (const failure of [route => route.abort(), route => route.fulfill({ status: 503 })]) {
+    await page.route(profile, failure, { times: 1 })
+    await page.reload()
+    await page.getByRole('button', { name: 'Tentar novamente' }).click()
+    await page.getByText('Olá, Perfil Desktop').waitFor()
+  }
+
+  const unauthorized = route => route.fulfill({ status: 401, json: { message: 'Sessão expirada.' } })
+  await page.route('**/api/notifications**', unauthorized)
+  await page.reload()
+  await page.getByRole('button', { name: 'Notificações' }).click()
+  await page.getByText(/Notificações indisponíveis/).waitFor()
+  await page.getByTitle('Ver Histórico').first().click()
+  await page.waitForURL('**/history')
+  await page.unroute('**/api/notifications**')
+
+  await page.route(profile, unauthorized, { times: 1 })
+  await page.reload()
+  await assertSignedOut(page, frontend)
+  await signIn(page, email)
+  const logout = page.waitForResponse('**/api/auth/logout')
+  await page.getByRole('button', { name: 'Sair' }).click()
+  assert.equal((await logout).status(), 200)
+  await assertSignedOut(page, frontend)
+  console.log('Desktop: perfil, recarga, rede, 503, notificações isoladas, expiração simulada e saída OK')
+}
+
+async function checkDeletion(page, frontend, database, firstToken) {
+  const phone = '+5511900000002'
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(frontend + '/cadastro')
+  await page.getByRole('button', { name: 'Telefone' }).click()
+  await page.fill('#fullName', 'Teste Celular')
+  await page.fill('#identifier', '123')
+  await page.fill('#password', password)
+  await page.fill('#confirmPassword', password)
+  await page.click('button[type=submit]')
+  await page.getByRole('alert').waitFor()
+  await page.fill('#identifier', phone)
+  await assertFits(page)
+  await page.click('button[type=submit]')
+  await page.waitForURL('**/login')
+  await signIn(page, phone)
+  await editProfile(page, 'Perfil Celular')
+  const token = await login(phone)
+  const user = { nome: 'Perfil Celular', telefone: phone }
+  assert.deepEqual(await api('/usuarios/atual', token), user)
+  await api('/usuarios/atual', token, { ...user, email }, 'PUT', 409)
+  assert.deepEqual(await api('/usuarios/atual', token), user)
+  assert.deepEqual(await api('/habitos', token), [])
+  assert.deepEqual(await api('/notifications', token), [])
+  const first = await api('/habitos', firstToken)
+  const firstId = (await api('/habitos/dashboard/usuario', firstToken)).usuarioId
+  await api('/usuarios/' + firstId, token, undefined, 'GET', 404)
+  await api('/habitos/' + first[0].id + '/stats', token, undefined, 'GET', 404)
+
+  const { usuarioId } = await api('/habitos/dashboard/usuario', token)
+  const habit = await createHabit(token, 'Hábito do celular')
+  await api('/habitos/' + habit.id + '/concluir', token, {})
+  const counts = async () => {
+    const [rows] = await database.execute(
+      'SELECT (SELECT COUNT(*) FROM mindfocus_test.usuarios WHERE id = UUID_TO_BIN(?)) AS usuarios, ' +
+      '(SELECT COUNT(*) FROM mindfocus_test.habitos WHERE usuario_id = UUID_TO_BIN(?)) AS habitos, ' +
+      '(SELECT COUNT(*) FROM mindfocus_test.habitos_concluidos WHERE habito_id = UUID_TO_BIN(?)) AS registros, ' +
+      '(SELECT COUNT(*) FROM mindfocus_test.notificacoes WHERE usuario_id = UUID_TO_BIN(?)) AS notificacoes',
+      [usuarioId, usuarioId, habit.id, usuarioId])
+    return rows[0]
+  }
+  const deadline = Date.now() + 30000
+  while ((await counts()).notificacoes === 0 && Date.now() < deadline) await delay(250)
+  assert.deepEqual(await counts(), { usuarios: 1, habitos: 1, registros: 1, notificacoes: 1 })
+
+  await page.getByRole('button', { name: 'Perfil', exact: true }).click()
+  page.on('dialog', dialog => dialog.accept())
+  const remove = page.getByRole('button', { name: 'Deletar Conta' })
+  await page.route('**/api/usuarios/atual', route => route.fulfill({ status: 503 }), { times: 1 })
+  await remove.click()
+  await page.getByRole('alert').waitFor()
+  await remove.click()
+  await assertSignedOut(page, frontend)
+  assert.deepEqual(await counts(), { usuarios: 0, habitos: 0, registros: 0, notificacoes: 1 })
+  assert.deepEqual(await api('/habitos', firstToken), first)
+  assert.equal((await api('/usuarios/atual', firstToken)).nome, 'Teste API')
+  console.log('Celular: telefone, edição, isolamento, erro e exclusão OK. Uma notificação permaneceu.')
+}
+
 async function dashboard(page, frontend, database, count) {
-  await measure(page, database, 'Dashboard com ' + count, async () => {
+  const rows = await measure(page, database, 'Dashboard com ' + count, async () => {
     await page.goto(frontend + '/dashboard')
     await page.getByTitle('Ver Histórico').last().waitFor()
     assert.equal(await page.getByTitle('Ver Histórico').count(), count)
   })
+  assert.equal(rows['/api/usuarios/atual'].chamadas, 1)
 }
 
 async function benchmark(page, frontend, database) {
@@ -131,6 +293,8 @@ await withStack(async (frontend, database) => {
     })
     await checkBrowser(page, frontend)
     if (!process.argv.includes('--local')) await benchmark(page, frontend, database)
+    await checkSession(page, frontend)
+    await checkDeletion(page, frontend, database, token)
   } finally {
     await browser.close()
   }

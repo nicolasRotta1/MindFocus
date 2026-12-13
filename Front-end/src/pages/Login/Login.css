@@ -303,13 +303,11 @@
 
 @media (max-width: 991px) {
   .lf-card {
+    overflow-y: auto;
     grid-template-columns: 1fr;
   }
 
-  .lf-left {
-    padding: 2rem;
-    min-height: 200px;
-  }
+  .lf-left { display: none; }
 
   .lf-left-inner {
     max-width: 100%;

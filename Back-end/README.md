@@ -1,188 +1,70 @@
-# README — API (Back-end) MindFocus
+# API do MindFocus
 
-## Base URL
+O serviço de hábitos atende em `http://localhost:8080/api` por padrão. Os [testes de contrato](../infra/tests/flows.mjs) usam dados sintéticos e as portas indicadas no [guia de execução](../README.md#executar-as-verificações).
 
-```
-http://localhost:8080
-```
+## Cadastro e login
 
----
+`POST /api/auth/register` recebe nome de 3 a 80 caracteres, senha de pelo menos 8 caracteres e pelo menos um contato. O telefone aceita de 10 a 15 dígitos com `+` opcional. O cadastro responde com HTTP 200 e texto de confirmação.
 
-# Autenticação (`/api/auth`)
-
-### ▶ Registro
-
-```
-POST /api/auth/register
+```json
+{ "nome": "Teste API", "email": "api@example.test", "senha": "<senha de teste>" }
 ```
 
-**Body**
+`POST /api/auth/login` recebe o e-mail ou telefone em `identificador` e devolve `{"token":"<JWT>"}`. Os testes também exercitam o login com `+5511900000002` em uma conta cadastrada só com telefone.
+
+```json
+{ "identificador": "api@example.test", "senha": "<senha de teste>" }
+```
+
+Nas rotas privadas, envie `Authorization: Bearer <token>`. O logout em `POST /api/auth/logout` invalida o token no serviço de hábitos e responde com HTTP 200. A lista de revogação fica na memória do serviço.
+
+## Perfil
+
+`GET /api/usuarios/atual` retorna o perfil da sessão. `PUT /api/usuarios/atual` substitui nome e contatos. Envie o conjunto completo. Um contato omitido, vazio ou nulo é removido, desde que reste outro válido. Senha e outros campos desconhecidos geram HTTP 400. O PUT retorna o perfil salvo em JSON. Respostas omitem campos nulos.
+
+```json
+{ "nome": "Teste API", "email": "api@example.test", "telefone": "+5511900000001" }
+```
+
+`GET /api/usuarios/{id}` aceita somente o próprio ID. `DELETE /api/usuarios/atual` retorna HTTP 204 e remove conta, hábitos e registros diários na mesma transação. As notificações ficam armazenadas no outro serviço com o UUID original.
+
+## Erros do serviço de hábitos
+
+As respostas de validação incluem mensagens por campo. Nos demais erros, `errors` é um objeto vazio. O cliente usa 401 em uma rota privada de hábitos para encerrar a sessão. Erros de rede ou 5xx permitem nova tentativa.
 
 ```json
 {
-  "nome": "Usuario Teste",
-  "email": "teste@exemplo.com",
-  "senha": "123456"
+  "timestamp": "13/12/2026 - 12:00",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Dados inválidos.",
+  "errors": { "contato": "Informe um e-mail ou telefone." }
 }
 ```
 
-**Response**
+## Hábitos
+
+`POST /api/habitos` cria um hábito e retorna HTTP 201. UUIDs e horários variam por execução.
+
+```json
+{ "nome": "Leitura", "tipo": "SIM_NAO", "frequencia": "DIARIO" }
+```
 
 ```json
 {
-  "token": "jwt-token...",
-  "tipo": "Bearer"
+  "id": "4acdc4cf-31e7-45f6-bb28-79d146388a12",
+  "nome": "Leitura",
+  "tipo": "SIM_NAO",
+  "frequencia": "DIARIO",
+  "concluido": false,
+  "progresso": 0,
+  "status": "PENDENTE",
+  "criadoEm": "13/12/2026 - 12:00",
+  "atualizadoEm": "13/12/2026 - 12:00"
 }
 ```
 
----
-
-### ▶ Login
-
-```
-POST /api/auth/login
-```
-
-**Body**
-
-```json
-{
-  "email": "teste@exemplo.com",
-  "senha": "123456"
-}
-```
-
-**Response**
-
-```json
-{
-  "token": "jwt-token...",
-  "tipo": "Bearer"
-}
-```
-
----
-
-### ▶ Logout
-
-```
-POST /api/auth/logout
-Authorization: Bearer <token>
-```
-
-**Response**
-
-```json
-"Logout realizado com sucesso."
-```
-
----
-
-# Usuários (`/api/usuarios`)
-
-### ▶ Buscar usuário logado
-
-```
-GET /api/usuarios/atual
-Authorization: Bearer <token>
-```
-
----
-
-### ▶ Atualizar informações do usuário
-
-```
-PUT /api/usuarios/atual
-Authorization: Bearer <token>
-```
-
-**Body**
-
-```json
-{
-  "nome": "Novo Nome",
-  "email": "email@exemplo.com"
-}
-```
-
----
-
-### ▶ Remover usuário
-
-```
-DELETE /api/usuarios/atual
-Authorization: Bearer <token>
-```
-
----
-
-# Hábitos (`/api/habitos`)
-
-### ▶ Criar hábito
-
-```
-POST /api/habitos
-Authorization: Bearer <token>
-```
-
-**Body**
-
-```json
-{
-  "nome": "Ler livros",
-  "descricao": "Ler 30 minutos",
-  "categoria": "Estudo"
-}
-```
-
----
-
-### ▶ Listar hábitos do usuário
-
-```
-GET /api/habitos
-Authorization: Bearer <token>
-```
-
----
-
-### ▶ Editar hábito
-
-```
-PUT /api/habitos/{id}
-Authorization: Bearer <token>
-```
-
-**Body**
-
-```json
-{
-  "nome": "Novo nome",
-  "descricao": "Nova descrição",
-  "categoria": "Saúde"
-}
-```
-
----
-
-### ▶ Deletar hábito
-
-```
-DELETE /api/habitos/{id}
-Authorization: Bearer <token>
-```
-
----
-
-Perfeito! Agora que você enviou o **código real do controller**, vou corrigir o README da API para refletir exatamente os endpoints reais do sistema.
-
-Aqui está a **seção revisada de Hábitos Concluídos**, em Markdown para colar no GitHub:
-
----
-
-# Hábitos Concluídos (`/api/habitos`)
-
----
+`GET /api/habitos` lista os hábitos do usuário. Em `/api/habitos/{id}`, use GET para consultar, PUT para editar e DELETE para remover. O PUT atual pode redefinir campos omitidos. A correção do progresso na edição está planejada na etapa 3B.
 
 ## Concluir hábito hoje
 
@@ -195,9 +77,9 @@ Authorization: Bearer <token>
 
 ```json
 {
-  "mensagem": "Hábito marcado como concluído hoje com sucesso!",
+  "mensagem": "Hábito concluído hoje com sucesso!",
   "conclusaoId": "uuid",
-  "habitoId": "uuid",
+  "streakAtual": 1,
   "data": "2025-01-20"
 }
 ```
@@ -232,9 +114,14 @@ Authorization: Bearer <token>
 
 ```json
 {
-  "totalConclusoes": 42,
-  "diasSeguidos": 7,
-  "melhorSequencia": 14
+  "habitoId": "4acdc4cf-31e7-45f6-bb28-79d146388a12",
+  "nomeHabito": "Leitura",
+  "streakAtual": 1,
+  "concluidoHoje": true,
+  "totalConclusoes": 1,
+  "concluidasEsteMes": 1,
+  "historico": ["2026-12-13"],
+  "dataConsulta": "2026-12-13"
 }
 ```
 ---
@@ -277,7 +164,11 @@ Authorization: Bearer <token>
 
 ```json
 {
+  "usuarioId": "e6694f92-9ed0-4e8a-8579-d9d02f052174",
   "totalHabitos": 19,
+  "concluidosHoje": 1,
+  "concluidosSemana": 3,
+  "percentualHoje": 5,
   "dataConsulta": "2025-01-20"
 }
 ```
@@ -298,9 +189,11 @@ Authorization: Bearer <token>
 | ------ | ------------------------------- |
 | 200    | OK                              |
 | 201    | Criado                          |
+| 204    | Excluído sem corpo de resposta  |
 | 400    | Erro de requisição              |
 | 401    | Não autorizado (token inválido) |
 | 404    | Não encontrado                  |
+| 409    | Conflito de dados              |
 | 500    | Erro interno                    |
 
 ---

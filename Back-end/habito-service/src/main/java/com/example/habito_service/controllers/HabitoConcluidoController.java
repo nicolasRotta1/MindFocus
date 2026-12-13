@@ -4,11 +4,8 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.example.habito_service.dto.HabitoStats;
 import com.example.habito_service.models.HabitoConcluido;
 import com.example.habito_service.repositories.HabitoRepository;
 import com.example.habito_service.services.HabitoConcluidoService;
@@ -31,7 +29,6 @@ public class HabitoConcluidoController {
     private final HabitoConcluidoService concluidoService;
     private final HabitoRepository habitoRepository;
     private final UsuarioService usuarioService;
-    private final Logger logger = LoggerFactory.getLogger(HabitoConcluidoController.class);
 
     public HabitoConcluidoController(HabitoConcluidoService concluidoService,
                                      HabitoRepository habitoRepository,
@@ -43,81 +40,26 @@ public class HabitoConcluidoController {
 
     @PostMapping("/{habitoId}/concluir")
     public ResponseEntity<?> concluirHoje(@PathVariable UUID habitoId, @RequestParam(required = false) Double valor) {
-        try {
-            HabitoConcluido concluido = concluidoService.completeToday(habitoId, valor);
-            
-            // Map.of() não permite null, então construir manualmente
-            Map<String, Object> response = new HashMap<>();
-            response.put("mensagem", "Hábito concluído hoje com sucesso!");
-            response.put("conclusaoId", concluido.getId());
-            response.put("data", concluido.getDate().toString());
-            if (concluido.getValor() != null) {
-                response.put("valor", concluido.getValor());
-            }
-            response.put("streakAtual", concluidoService.calculateStreak(habitoId));
-            
-            return ResponseEntity.ok(response);
-        } catch (IllegalStateException e) {
-            System.err.println("ERRO 401 - Usuário não autenticado: " + e.getMessage());
-            e.printStackTrace();
-            return ResponseEntity.status(401).body(Map.of(
-                    "mensagem", "Usuário não autenticado ou sessão inválida: " + e.getMessage()
-            ));
-        } catch (NoSuchElementException e) {
-            System.err.println("ERRO 404 - Hábito não encontrado: " + e.getMessage());
-            e.printStackTrace();
-            return ResponseEntity.status(404).body(Map.of(
-                    "mensagem", "Hábito não encontrado: " + e.getMessage()
-            ));
-        } catch (Exception e) {
-            System.err.println("ERRO 500 - Exceção genérica ao concluir hábito: " + e.getClass().getSimpleName());
-            e.printStackTrace();
-            return ResponseEntity.status(500).body(Map.of(
-                    "mensagem", "Erro ao concluir hábito: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()),
-                    "erro", e.getClass().getSimpleName(),
-                    "stackTrace", getStackTrace(e)
-            ));
+        HabitoConcluido concluido = concluidoService.completeToday(habitoId, valor);
+        Map<String, Object> response = new HashMap<>();
+        response.put("mensagem", "Hábito concluído hoje com sucesso!");
+        response.put("conclusaoId", concluido.getId());
+        response.put("data", concluido.getDate().toString());
+        if (concluido.getValor() != null) {
+            response.put("valor", concluido.getValor());
         }
-    }
-
-    private String getStackTrace(Exception e) {
-        StringBuilder sb = new StringBuilder();
-        for (StackTraceElement element : e.getStackTrace()) {
-            sb.append(element.toString()).append("\n");
-        }
-        return sb.toString();
+        response.put("streakAtual", concluidoService.calculateStreak(habitoId));
+        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/{habitoId}/desconcluir")
     public ResponseEntity<?> desconcluirHoje(@PathVariable UUID habitoId) {
-        try {
-            logger.info("Iniciando desconclusão do hábito: {}", habitoId);
-            concluidoService.uncompleteToday(habitoId);
-            logger.info("Hábito desconcluído com sucesso: {}", habitoId);
-
-            return ResponseEntity.ok(Map.of(
-                    "mensagem", "Hábito desconcluído com sucesso!",
-                    "habitoId", habitoId,
-                    "streakAtual", concluidoService.calculateStreak(habitoId)
-            ));
-        } catch (IllegalStateException e) {
-            logger.error("Usuário não autenticado ao desconcluir hábito: {}", habitoId, e);
-            return ResponseEntity.status(401).body(Map.of(
-                    "mensagem", "Usuário não autenticado: " + e.getMessage()
-            ));
-        } catch (NoSuchElementException e) {
-            logger.error("Hábito não encontrado ao desconcluir: {}", habitoId, e);
-            return ResponseEntity.status(404).body(Map.of(
-                    "mensagem", "Hábito não encontrado: " + e.getMessage()
-            ));
-        } catch (Exception e) {
-            logger.error("Erro ao desconcluir hábito: {}", habitoId, e);
-            e.printStackTrace();
-            return ResponseEntity.status(500).body(Map.of(
-                    "mensagem", "Erro ao desconcluir hábito: " + e.getMessage(),
-                    "detalhes", e.getClass().getSimpleName()
-            ));
-        }
+        concluidoService.uncompleteToday(habitoId);
+        return ResponseEntity.ok(Map.of(
+                "mensagem", "Hábito desconcluído com sucesso!",
+                "habitoId", habitoId,
+                "streakAtual", concluidoService.calculateStreak(habitoId)
+        ));
     }
 
     @PostMapping("/{habitoId}/progresso")
@@ -137,9 +79,8 @@ public class HabitoConcluidoController {
     }
 
     @GetMapping("/{habitoId}/stats")
-    public ResponseEntity<Map<String, Object>> stats(@PathVariable UUID habitoId) {
-        Map<String, Object> stats = concluidoService.habitoStats(habitoId);
-        return ResponseEntity.ok(stats);
+    public HabitoStats stats(@PathVariable UUID habitoId) {
+        return concluidoService.habitoStats(habitoId);
     }
 
     @GetMapping("/{habitoId}/historico")

@@ -10,8 +10,9 @@ import {
   getHabitStats,
   isHabitCompletedToday,
 } from '../../Services/HabitsService';
-import type { HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
-import { useEffect, useState } from 'react';
+import { errorMessage } from '../../config/api';
+import type { DashboardUsuario, HabitStats, HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
+import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/SideBar/sidebar';
 import StatsCards from '../../components/StatCard/statcard';
 import HabitCard from '../../components/HabitCard/habitcard';
@@ -24,8 +25,8 @@ import HabitoFilter from '../../components/HabitoFilter/habitofilter';
 
 export default function Dashboard() {
   const [habits, setHabits] = useState<HabitResponse[]>([]);
-  const [habitsStats, setHabitsStats] = useState<Record<string, any>>({});
-  const [dashboard, setDashboard] = useState<any>(null);
+  const [habitsStats, setHabitsStats] = useState<Record<string, HabitStats | null>>({});
+  const [dashboard, setDashboard] = useState<DashboardUsuario | null>(null);
   const [completedToday, setCompletedToday] = useState<Record<string, boolean>>({});
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<HabitResponse | null>(null);
@@ -36,7 +37,7 @@ export default function Dashboard() {
   const [filterStatus, setFilterStatus] = useState<HabitStatus | ''>('');
   const [filterFrequencia, setFilterFrequencia] = useState<HabitFrequency | ''>('');
 
-  const load = async () => {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       // 1 - pega hábitos do usuário com filtros
@@ -64,7 +65,7 @@ export default function Dashboard() {
         const weeklyStatsArr = [0, 0, 0, 0, 0, 0, 0];
         const completedDaysArr = [false, false, false, false, false, false, false];
 
-        (hist || []).forEach((item: any) => {
+        (hist || []).forEach(item => {
           const d = new Date(item.data);
           const jsDay = d.getDay(); // 0 = Sun, 1 = Mon, ... 6 = Sat
           const idx = jsDay === 0 ? 6 : jsDay - 1; // map Mon->0 ... Sun->6
@@ -73,24 +74,24 @@ export default function Dashboard() {
         });
 
         setDashboard({ ...dash, weeklyStats: weeklyStatsArr, completedDays: completedDaysArr });
-      } catch (e) {
+      } catch {
         // fallback para dash sem weekly data
         setDashboard(dash);
       }
 
       // 3 - para cada hábito pega stats individuais e se foi concluído hoje
-      const statsObj: any = {};
-      const doneObj: any = {};
+      const statsObj: Record<string, HabitStats | null> = {};
+      const doneObj: Record<string, boolean> = {};
 
       await Promise.all(data.map(async (habit) => {
         try {
           statsObj[habit.id] = await getHabitStats(habit.id);
-        } catch (e) {
+        } catch {
           statsObj[habit.id] = null;
         }
         try {
           doneObj[habit.id] = await isHabitCompletedToday(habit.id);
-        } catch (e) {
+        } catch {
           doneObj[habit.id] = false;
         }
       }));
@@ -98,55 +99,33 @@ export default function Dashboard() {
       setHabitsStats(statsObj);
       setCompletedToday(doneObj);
 
-    } catch (err) {
-      console.error('Erro ao carregar dashboard', err);
+    } catch {
+      console.warn('Não foi possível carregar o dashboard.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [filterTipo, filterStatus, filterFrequencia]);
 
-  useEffect(() => { load(); }, [filterTipo, filterStatus, filterFrequencia]);
+  useEffect(() => { void load(); }, [load]);
 
   const handleConclude = async (id: number | string, valor?: number) => {
     try {
       await concludeHabit(id, valor);
       // Recarrega após sucesso
       await load();
-    } catch (err: any) {
-      console.error('Erro ao concluir hábito:', err);
-      const errorMsg = 
-        err?.response?.data?.mensagem ||
-        err?.response?.data?.message ||
-        err?.message ||
-        (err?.response?.status ? `Erro HTTP ${err.response.status}` : 'Erro desconhecido');
-      
-      // Tenta recarregar mesmo com erro (pode ter sido salvo no backend)
+    } catch (err) {
       await load();
-      
-      // Mostra erro só após reload
-      alert('Aviso: ' + errorMsg);
+      alert(errorMessage(err, 'Erro ao concluir hábito.'));
     }
   };
 
   const handleUnconclude = async (id: number | string) => {
     try {
-      console.log('Iniciando desconclusão do hábito:', id);
       await unconcludeHabit(id);
-      console.log('Hábito desconcluído com sucesso');
       await load();
-    } catch (err: any) {
-      console.error('Erro ao desconcluir hábito:', err);
-      const errorMsg = 
-        err?.response?.data?.mensagem ||
-        err?.response?.data?.message ||
-        err?.message ||
-        (err?.response?.status ? `Erro HTTP ${err.response.status}` : 'Erro desconhecido');
-      
-      // Tenta recarregar mesmo com erro
+    } catch (err) {
       await load();
-      
-      // Mostra erro só após reload
-      alert('Aviso ao desconcluir: ' + errorMsg);
+      alert(errorMessage(err, 'Erro ao desfazer conclusão.'));
     }
   };
 
@@ -155,7 +134,7 @@ export default function Dashboard() {
       await updateHabit(id, { status: 'ATRASADO' });
       await load();
     } catch (err) {
-      console.error(err);
+      alert(errorMessage(err, 'Erro ao pausar hábito.'));
     }
   };
 
@@ -165,8 +144,7 @@ export default function Dashboard() {
       await deleteHabit(id);
       await load();
     } catch (err) {
-      console.error(err);
-      alert('Erro ao excluir. Veja o console.');
+      alert(errorMessage(err, 'Erro ao excluir hábito.'));
     }
   };
 
@@ -184,8 +162,8 @@ export default function Dashboard() {
         <main className="mf-main-padded">
           <StatsCards
             ativos={dashboard?.totalHabitos ?? habits.length}
-            concluidosNoMes={dashboard?.concluidosSemana ?? 0}
-            streakDias={Math.max(...Object.values(habitsStats || {}).map((s:any)=>s?.streakAtual ?? 0), 0)}
+            concluidosNaSemana={dashboard?.concluidosSemana ?? 0}
+            streakDias={Math.max(...Object.values(habitsStats || {}).map(s => s?.streakAtual ?? 0), 0)}
             consistencia={dashboard?.percentualHoje ?? 0}
           />
 
@@ -220,7 +198,7 @@ export default function Dashboard() {
                         key={h.id}
                         {...h}
                         streak={habitsStats[h.id]?.streakAtual ?? 0}
-                        totalConcluidos={habitsStats[h.id]?.totalConcluido ?? 0}
+                        totalConcluidos={habitsStats[h.id]?.totalConclusoes ?? 0}
                         concluidoHoje={completedToday[h.id] ?? false}
                         onConclude={handleConclude}
                         onUnconclude={handleUnconclude}
@@ -233,7 +211,7 @@ export default function Dashboard() {
                         key={h.id}
                         {...h}
                         streak={habitsStats[h.id]?.streakAtual ?? 0}
-                        totalConcluidos={habitsStats[h.id]?.totalConcluido ?? 0}
+                        totalConcluidos={habitsStats[h.id]?.totalConclusoes ?? 0}
                         concluidoHoje={completedToday[h.id] ?? false}
                         onConclude={handleConclude}
                         onUnconclude={handleUnconclude}

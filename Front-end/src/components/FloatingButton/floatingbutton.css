@@ -23,3 +23,10 @@
   box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1),
               0 10px 10px -5px rgba(0,0,0,0.04); 
 }
+
+@media (max-width: 768px) {
+  .mf-floating-button {
+    bottom: calc(5rem + env(safe-area-inset-bottom));
+    right: 1rem;
+  }
+}

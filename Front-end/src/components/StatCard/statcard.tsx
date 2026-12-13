@@ -3,12 +3,12 @@ import './statcard.css';
 
 export default function StatsCards({
   ativos = 0,
-  concluidosNoMes = 0,
+  concluidosNaSemana = 0,
   streakDias = 0,
   consistencia = 0,
 }: {
   ativos?: number;
-  concluidosNoMes?: number;
+  concluidosNaSemana?: number;
   streakDias?: number;
   consistencia?: number; 
 }) {
@@ -26,8 +26,8 @@ export default function StatsCards({
         <div className="mf-stat-icon bg-green-light">
           <CheckCircle size={24} />
         </div>
-        <p className="mf-stat-value">{concluidosNoMes}</p>
-        <p className="mf-stat-label">Concluídos no Mês</p>
+        <p className="mf-stat-value">{concluidosNaSemana}</p>
+        <p className="mf-stat-label">Concluídos na Semana</p>
       </div>
 
       <div className="mf-stat-card">

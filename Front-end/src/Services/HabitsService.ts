@@ -43,45 +43,35 @@ export const deleteHabit = async (id: number | string): Promise<void> => {
   await api.delete(`${API_ENDPOINTS.HABITO.BASE}/${id}`);
 };
 
-export const concludeHabit = async (id: number | string, valor?: number): Promise<any> => {
-  const url = valor !== undefined && valor !== null 
-    ? `${API_ENDPOINTS.HABITO.CONCLUDE(id)}?valor=${encodeURIComponent(String(valor))}`
-    : API_ENDPOINTS.HABITO.CONCLUDE(id);
-  
-  try {
-    const { data } = await api.post(url);
-    
-    // Se é um valor quantitativo, também atualiza o progresso
-    if (valor !== undefined && valor !== null) {
-      try {
-        await updateProgress(id, valor);
-      } catch (err) {
-        console.warn('Erro ao atualizar progresso:', err);
-      }
+interface Completion {
+  mensagem: string;
+  conclusaoId: string;
+  data: string;
+  valor?: number;
+  streakAtual: number;
+}
+
+interface UndoCompletion {
+  mensagem: string;
+  habitoId: string;
+  streakAtual: number;
+}
+
+export const concludeHabit = async (id: number | string, valor?: number): Promise<Completion> => {
+  const { data } = await api.post<Completion>(API_ENDPOINTS.HABITO.CONCLUDE(id), null, { params: { valor } });
+  if (valor != null) {
+    try {
+      await updateProgress(id, valor);
+    } catch {
+      console.warn('Não foi possível atualizar o progresso.');
     }
-    
-    return data;
-  } catch (err: any) {
-    console.error('Erro na requisição concludeHabit:', err);
-    
-    // Se é erro de resposta (4xx, 5xx), tenta extrair mensagem
-    if (err.response?.data) {
-      throw err;
-    }
-    
-    // Relança o erro para tratamento no componente
-    throw err;
   }
+  return data;
 };
 
-export const unconcludeHabit = async (id: number | string): Promise<any> => {
-  try {
-    const { data } = await api.post(API_ENDPOINTS.HABITO.UNCONCLUDE(id));
-    return data;
-  } catch (err: any) {
-    console.error('Erro na requisição unconcludeHabit:', err);
-    throw err;
-  }
+export const unconcludeHabit = async (id: number | string): Promise<UndoCompletion> => {
+  const { data } = await api.post<UndoCompletion>(API_ENDPOINTS.HABITO.UNCONCLUDE(id));
+  return data;
 };
 
 export const updateProgress = async (id: number | string, valor: number): Promise<void> => {
@@ -90,7 +80,7 @@ export const updateProgress = async (id: number | string, valor: number): Promis
 };
 
 export const getHabitStats = async (id: number | string): Promise<HabitStats> => {
-  const { data } = await api.get(API_ENDPOINTS.HABITO.STATS(id));
+  const { data } = await api.get<HabitStats>(API_ENDPOINTS.HABITO.STATS(id));
   return data;
 };
 
@@ -114,7 +104,7 @@ export const getDashboardUsuario = async (): Promise<DashboardUsuario> => {
   return data;
 };
 
-export const getDashboardOverview = async (): Promise<any> => {
+export const getDashboardOverview = async (): Promise<DashboardUsuario> => {
   const { data } = await api.get(API_ENDPOINTS.HABITO.OVERVIEW);
   return data;
 };
@@ -126,7 +116,7 @@ export const getHabitProgressHistory = async (id: number | string, de: string, a
 
 export const getDashboardHistory = async (de: string, ate: string): Promise<ProgressHistoryItem[]> => {
   const url = `/api/habitos/dashboard/historico?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`;
-  const { data } = await api.get(url);
+  const { data } = await api.get<{ historico: { data: string; percentual: number }[] }>(url);
   // data.historico is array of { data, concluidos, totalHabitos, percentual }
-  return (data?.historico ?? []).map((d: any) => ({ data: d.data, progresso: d.percentual, valor: undefined }));
+  return (data?.historico ?? []).map(d => ({ data: d.data, progresso: d.percentual, valor: undefined }));
 };

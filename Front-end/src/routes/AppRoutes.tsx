@@ -1,120 +1,66 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import React, { useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { useEffect, useState } from 'react';
 import Login from '../pages/Login/Login';
 import Dashboard from '../pages/Dashboard/dashboard';
 import LandingPage from '../pages/LandingPage/landingPage';
 import Cadastro from '../pages/Cadastro/cadastro';
 import Profile from '../pages/Profile/profile';
 import HabitHistory from '../pages/HabitHistory/habithistory';
-import { getToken, fetchCurrentUser, clearToken } from '../Services/Auth';
+import { fetchCurrentUser, logout, type ProfileData } from '../Services/Auth';
+import { useToken } from '../Services/session';
 
-// --------------------------------------------------
-// PrivateRoute: só permite acessar se estiver logado
-// --------------------------------------------------
-function PrivateRoute({ children }: { children: React.ReactElement }) {
-  const token = getToken();
-  const [checking, setChecking] = useState(true);
-  const [authenticated, setAuthenticated] = useState(false);
+function PrivateRoutes() {
+  const token = useToken();
+  return token ? <Session key={token} /> : <Navigate to="/login" replace />;
+}
+
+function Session() {
+  const [usuario, setUsuario] = useState<ProfileData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    let mounted = true;
+    const controller = new AbortController();
+    fetchCurrentUser(controller.signal).then(setUsuario).catch(() => {
+      if (!controller.signal.aborted) setFailed(true);
+    });
+    return () => controller.abort();
+  }, [attempt]);
 
-    if (!token) {
-      setAuthenticated(false);
-      setChecking(false);
-      return;
-    }
-
-    (async () => {
-      try {
-        const user = await fetchCurrentUser();
-        if (!mounted) return;
-        setAuthenticated(!!user);
-        if (!user) clearToken();
-      } catch {
-        clearToken();
-        setAuthenticated(false);
-      } finally {
-        if (mounted) setChecking(false);
-      }
-    })();
-
-    return () => { mounted = false; };
-  }, [token]);
-
-  if (checking) return null;
-  if (!authenticated) return <Navigate to="/login" replace />;
-  return children;
+  if (failed) {
+    return (
+      <main className="session-status">
+        <p role="alert">Não foi possível carregar seu perfil. Verifique a conexão.</p>
+        <button onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>Tentar novamente</button>
+        <button onClick={logout}>Sair</button>
+      </main>
+    );
+  }
+  if (!usuario) return <p className="session-status" role="status">Carregando perfil...</p>;
+  return <Outlet context={{ usuario, setUsuario }} />;
 }
 
-// --------------------------------------------------
-// PublicRoute: redireciona logados para o dashboard
-// --------------------------------------------------
-function PublicRoute({ children }: { children: React.ReactElement }) {
-  const token = getToken();
-  if (token) return <Navigate to="/dashboard" replace />;
-  return children;
+function PublicRoutes() {
+  return useToken() ? <Navigate to="/dashboard" replace /> : <Outlet />;
 }
 
-// --------------------------------------------------
-// Rotas da aplicação
-// --------------------------------------------------
 export default function AppRoutes() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Página inicial */}
-        <Route path="/" element={
-          <PublicRoute>
-            <LandingPage />
-          </PublicRoute>
-        } />
-
-        {/* Rotas públicas */}
-        <Route path="/landingPage" element={
-          <PublicRoute>
-            <LandingPage />
-          </PublicRoute>
-        } />
-        <Route path="/login" element={
-          <PublicRoute>
-            <Login />
-          </PublicRoute>
-        } />
-        <Route path="/cadastro" element={
-          <PublicRoute>
-            <Cadastro />
-          </PublicRoute>
-        } />
-
-        {/* Rotas privadas */}
-        <Route path="/dashboard" element={
-          <PrivateRoute>
-            <Dashboard />
-          </PrivateRoute>
-        } />
-        <Route path="/meus-habitos" element={
-          <PrivateRoute>
-            <Dashboard />
-          </PrivateRoute>
-        } />
-        <Route path="/rotina" element={
-          <PrivateRoute>
-            <HabitHistory />
-          </PrivateRoute>
-        } />
-        <Route path="/profile" element={
-          <PrivateRoute>
-            <Profile />
-          </PrivateRoute>
-        } />
-        <Route path="/habits/:id/history" element={
-          <PrivateRoute>
-            <HabitHistory />
-          </PrivateRoute>
-        } />
-
-        {/* Redirecionamento genérico */}
+        <Route element={<PublicRoutes />}>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/landingPage" element={<LandingPage />} />
+          <Route path="/login" element={<Login />} />
+          <Route path="/cadastro" element={<Cadastro />} />
+        </Route>
+        <Route element={<PrivateRoutes />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/meus-habitos" element={<Dashboard />} />
+          <Route path="/rotina" element={<HabitHistory />} />
+          <Route path="/profile" element={<Profile />} />
+          <Route path="/habits/:id/history" element={<HabitHistory />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

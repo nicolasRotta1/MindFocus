@@ -182,3 +182,11 @@
     min-width: 280px;
   }
 }
+
+.mf-header-title { overflow-wrap: anywhere; }
+.mf-notif-dot:not([data-count]) { display: none; }
+
+@media (max-width: 720px) {
+  .mf-notif-dropdown { right: -3.5rem; }
+  .mf-header-sub { display: none; }
+}

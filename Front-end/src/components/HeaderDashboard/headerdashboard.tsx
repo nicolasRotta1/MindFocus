@@ -1,6 +1,6 @@
 import { Bell, Flame } from 'lucide-react';
 import './headerdashboard.css';
-import api, { API_ENDPOINTS } from '../../config/api';
+import { useProfile } from '../../routes/useProfile';
 import { useEffect, useState } from 'react';
 import { getHabits, getHabitStats } from '../../Services/HabitsService';
 import { useNavigate } from 'react-router-dom';
@@ -8,87 +8,53 @@ import NotificationsService, { type NotificacaoDTO } from '../../Services/Notifi
 
 export default function HeaderDashboard() {
   const navigate = useNavigate();
-  const [userName, setUserName] = useState('Usuário');
+  const { usuario: { nome: userName } } = useProfile();
   const [streak, setStreak] = useState<number | null>(null);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [notificacoes, setNotificacoes] = useState<NotificacaoDTO[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
 
+  const [notificationError, setNotificationError] = useState(false);
+
   useEffect(() => {
     let mounted = true;
-    (async () => {
-      try {
-        const resp = await api.get(API_ENDPOINTS.USUARIO.ATUAL);
-        const data = resp?.data;
-        if (!mounted || !data) return;
-        setUserName(data?.nome || 'Usuário');
+    getHabits().then(async habits => {
+      if (!mounted) return;
+      const streaks = await Promise.all(habits.map(h =>
+        getHabitStats(h.id).then(stats => stats.streakAtual).catch(() => 0)
+      ));
+      if (mounted) setStreak(Math.max(0, ...streaks));
+    }).catch(() => { if (mounted) setStreak(null); });
 
-        // se o backend não fornece streak no DTO, calcular a partir dos hábitos
-        try {
-          const habits = await getHabits();
-          if (!mounted || !Array.isArray(habits)) return;
-          const statsObj: number[] = [];
-          await Promise.all(habits.map(async (h: any) => {
-            try {
-              const s = await getHabitStats(h.id);
-              const st = s?.streakAtual ?? 0;
-              statsObj.push(st);
-            } catch (e) {
-              console.warn('Erro ao buscar stat do hábito', h.id, e);
-            }
-          }));
-          const maxStreak = statsObj.length ? Math.max(...statsObj) : 0;
-          setStreak(maxStreak);
-        } catch (err) {
-          console.error('Erro ao calcular streak a partir dos hábitos:', err);
-          setStreak(0);
-        }
-
-        try {
-          const count = await NotificationsService.getUnreadCount();
-          if (mounted) setUnreadCount(count);
-        } catch (err) {
-          console.error('Erro ao recuperar contador de notificações:', err);
-        }
-      } catch (err) {
-        console.error('Erro ao carregar dados do usuário no header:', err);
-        setStreak(0);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
+    NotificationsService.getUnreadCount()
+      .then(count => { if (mounted) setUnreadCount(count); })
+      .catch(() => { if (mounted) setNotificationError(true); });
+    return () => { mounted = false; };
   }, []);
 
-  const handleNotificacaoClick = async () => {
-    const newState = !showNotifDropdown;
-    setShowNotifDropdown(newState);
-    
-    if (newState) {
-      try {
-        const notifs = await NotificationsService.getNotifications();
-        setNotificacoes(notifs);
-        try {
-          const count = await NotificationsService.getUnreadCount();
-          setUnreadCount(count);
-        } catch {}
-      } catch (err) {
-        console.error('Erro ao buscar notificações:', err);
-      }
+  const loadNotifications = async () => {
+    try {
+      const items = await NotificationsService.getNotifications();
+      setNotificacoes(items);
+      setUnreadCount(items.filter(item => !item.lida).length);
+      setNotificationError(false);
+    } catch {
+      setNotificationError(true);
     }
   };
 
+  const handleNotificacaoClick = () => {
+    setShowNotifDropdown(!showNotifDropdown);
+    if (!showNotifDropdown) void loadNotifications();
+  };
+
   const handleMarkAsRead = async (notifId: string) => {
+    if (!notificacoes.some(n => n.id === notifId && !n.lida)) return;
     try {
-      if (notificacoes.find(n => n.id === notifId && !n.lida)) {
-        await NotificationsService.markAsRead(notifId);
-        const updatedNotifs = await NotificationsService.getNotifications();
-        setNotificacoes(updatedNotifs);
-        const count = await NotificationsService.getUnreadCount();
-        setUnreadCount(count);
-      }
-    } catch (err) {
-      console.error('Erro ao marcar como lida:', err);
+      await NotificationsService.markAsRead(notifId);
+      await loadNotifications();
+    } catch {
+      setNotificationError(true);
     }
   };
 
@@ -133,7 +99,9 @@ export default function HeaderDashboard() {
 
           {showNotifDropdown && (
             <div className="mf-notif-dropdown" role="menu" aria-label="Notificações">
-              {notificacoes.length === 0 ? (
+              {notificationError ? (
+                <div className="mf-notif-empty" role="alert">Notificações indisponíveis. Abra novamente para tentar.</div>
+              ) : notificacoes.length === 0 ? (
                 <div className="mf-notif-empty">Sem notificações</div>
               ) : (
                 notificacoes.map(notif => (

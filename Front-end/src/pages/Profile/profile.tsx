@@ -1,59 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Mail, Phone, User, Trash2, Loader } from 'lucide-react';
-import { fetchCurrentUser, updateCurrentUser, deleteCurrentUser } from '../../Services/Auth';
+import { ArrowLeft, Mail, Phone, User, Trash2 } from 'lucide-react';
+import { updateCurrentUser, deleteCurrentUser } from '../../Services/Auth';
+import { errorMessage } from '../../config/api';
+import { useProfile } from '../../routes/useProfile';
 import './profile.css';
 import Sidebar from '../../components/SideBar/sidebar';
 
-interface UsuarioData {
-  id: string;
-  nome: string;
-  email?: string;
-  telefone?: string;
-}
-
 export default function Profile() {
   const navigate = useNavigate();
-  const [usuario, setUsuario] = useState<UsuarioData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { usuario, setUsuario } = useProfile();
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const [formData, setFormData] = useState({
-    nome: '',
-    email: '',
-    telefone: '',
-    novaSenha: '',
-    confirmarSenha: '',
-  });
+  const [formData, setFormData] = useState({ nome: '', email: '', telefone: '' });
 
-  useEffect(() => {
-    loadUser();
-  }, []);
-
-  const loadUser = async () => {
-    try {
-      setLoading(true);
-      const data = await fetchCurrentUser();
-      if (data) {
-        setUsuario(data);
-        setFormData({
-          nome: data.nome || '',
-          email: data.email || '',
-          telefone: data.telefone || '',
-          novaSenha: '',
-          confirmarSenha: '',
-        });
-      }
-    } catch (err) {
-      console.error('Erro ao carregar usuário:', err);
-      setError('Erro ao carregar dados do usuário');
-    } finally {
-      setLoading(false);
-    }
+  const startEditing = () => {
+    setError('');
+    setSuccess('');
+    setFormData({ nome: usuario.nome, email: usuario.email ?? '', telefone: usuario.telefone ?? '' });
+    setIsEditing(true);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -69,35 +38,20 @@ export default function Profile() {
     setError('');
     setSuccess('');
 
-    if (formData.novaSenha && formData.novaSenha !== formData.confirmarSenha) {
-      setError('As senhas não coincidem');
+    const email = formData.email.trim() || null;
+    const telefone = formData.telefone.trim() || null;
+    if (!email && !telefone) {
+      setError('Informe um e-mail ou telefone.');
       return;
     }
 
     setIsSaving(true);
     try {
-      const updatePayload: Record<string, string> = {
-        nome: formData.nome,
-        email: formData.email,
-        telefone: formData.telefone,
-      };
-
-      if (formData.novaSenha) {
-        updatePayload.senha = formData.novaSenha;
-      }
-
-      await updateCurrentUser(updatePayload as any);
+      setUsuario(await updateCurrentUser({ nome: formData.nome.trim(), email, telefone }));
       setSuccess('Dados atualizados com sucesso!');
       setIsEditing(false);
-      setFormData(prev => ({
-        ...prev,
-        novaSenha: '',
-        confirmarSenha: '',
-      }));
-      setTimeout(() => setSuccess(''), 3000);
     } catch (err) {
-      console.error('Erro ao salvar:', err);
-      setError('Erro ao atualizar dados. Tente novamente.');
+      setError(errorMessage(err, 'Erro ao atualizar dados. Tente novamente.'));
     } finally {
       setIsSaving(false);
     }
@@ -108,36 +62,20 @@ export default function Profile() {
       return;
     }
 
-    if (!confirm('Todos os seus hábitos e dados serão perdidos. Deseja continuar?')) {
+    if (!confirm('Seu perfil, hábitos e registros serão apagados. As notificações permanecerão armazenadas. Continuar?')) {
       return;
     }
 
+    setSuccess('');
+    setError('');
     setIsDeleting(true);
     try {
       await deleteCurrentUser();
-      navigate('/login');
     } catch (err) {
-      console.error('Erro ao deletar conta:', err);
-      setError('Erro ao deletar conta. Tente novamente.');
+      setError(errorMessage(err, 'Erro ao deletar conta. Tente novamente.'));
       setIsDeleting(false);
     }
   };
-
-  if (loading) {
-    return (
-      <div className="mf-app-root">
-        <Sidebar />
-        <div className="mf-main-content">
-          <main className="mf-main-padded">
-            <div className="profile-loading">
-              <Loader className="spinner" />
-              <p>Carregando perfil...</p>
-            </div>
-          </main>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="mf-app-root">
@@ -153,8 +91,8 @@ export default function Profile() {
           </div>
 
           <div className="profile-card">
-            {error && <div className="profile-error">{error}</div>}
-            {success && <div className="profile-success">{success}</div>}
+            {error && <div role="alert" className="profile-error">{error}</div>}
+            {success && <div role="status" className="profile-success">{success}</div>}
 
             {!isEditing ? (
               // Visualização
@@ -164,11 +102,11 @@ export default function Profile() {
                     <label>Nome</label>
                     <div className="profile-value">
                       <User size={18} />
-                      <span>{usuario?.nome}</span>
+                      <span>{usuario.nome}</span>
                     </div>
                   </div>
 
-                  {usuario?.email && (
+                  {usuario.email && (
                     <div className="profile-info-item">
                       <label>Email</label>
                       <div className="profile-value">
@@ -178,7 +116,7 @@ export default function Profile() {
                     </div>
                   )}
 
-                  {usuario?.telefone && (
+                  {usuario.telefone && (
                     <div className="profile-info-item">
                       <label>Telefone</label>
                       <div className="profile-value">
@@ -192,7 +130,7 @@ export default function Profile() {
                 <div className="profile-actions">
                   <button
                     className="profile-btn profile-btn-primary"
-                    onClick={() => setIsEditing(true)}
+                    onClick={startEditing} disabled={isDeleting}
                   >
                     Editar Perfil
                   </button>
@@ -215,6 +153,8 @@ export default function Profile() {
                     id="nome"
                     type="text"
                     name="nome"
+                    minLength={3}
+                    maxLength={80}
                     value={formData.nome}
                     onChange={handleChange}
                     className="profile-input"
@@ -246,33 +186,7 @@ export default function Profile() {
                   />
                 </div>
 
-                <div className="profile-divider" />
-
-                <div className="profile-form-group">
-                  <label htmlFor="novaSenha">Nova Senha (deixe em branco para não mudar)</label>
-                  <input
-                    id="novaSenha"
-                    type="password"
-                    name="novaSenha"
-                    value={formData.novaSenha}
-                    onChange={handleChange}
-                    className="profile-input"
-                    placeholder="Digite uma nova senha"
-                  />
-                </div>
-
-                <div className="profile-form-group">
-                  <label htmlFor="confirmarSenha">Confirmar Senha</label>
-                  <input
-                    id="confirmarSenha"
-                    type="password"
-                    name="confirmarSenha"
-                    value={formData.confirmarSenha}
-                    onChange={handleChange}
-                    className="profile-input"
-                    placeholder="Confirme a nova senha"
-                  />
-                </div>
+                <small>Informe pelo menos um contato. Use de 10 a 15 dígitos no telefone, com + opcional.</small>
 
                 <div className="profile-form-actions">
                   <button

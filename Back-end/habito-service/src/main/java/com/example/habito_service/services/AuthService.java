@@ -1,8 +1,5 @@
 package com.example.habito_service.services;
 
-
-
-import com.example.habito_service.Exception.GlobalExceptionHandler;
 import com.example.habito_service.Exception.InvalidCredentialsException;
 import com.example.habito_service.Exception.TokenNotFoundException;
 import com.example.habito_service.Exception.UserAlreadyExistsException;
@@ -68,7 +65,7 @@ public class AuthService {
     // ===============================
     public String login(LoginRequest loginRequest) {
         Optional<Usuario> usuarioOptional;
-        String identificador = loginRequest.identificador();
+        String identificador = loginRequest.identificador().strip();
 
         if (identificador.contains("@")) {
             usuarioOptional = usuarioRepository.findByEmail(identificador);

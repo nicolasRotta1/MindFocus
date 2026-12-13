@@ -49,7 +49,7 @@ npm test
 npm test -- --local
 ```
 
-Cada execução cria um projeto Compose exclusivo com dois usuários fictícios, banco e filas próprios. O teste cobre cadastro, login, criação, conclusão, recarga, histórico e entrega de notificação. A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
+Cada execução cria um projeto Compose exclusivo com três usuários fictícios, banco e filas próprios. O teste cobre cadastro e login por e-mail ou telefone, edição e exclusão do perfil, isolamento entre contas, falhas de rede, expiração simulada, logout, hábitos, histórico e entrega de notificação. Consulte os [contratos HTTP](Back-end/README.md) e o [comportamento do cliente](Front-end/README.md#autenticação). A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
 
 `npm test` usa o perfil Spring `docker` e mede as consultas do dashboard e da rotina no build de produção. `npm test -- --local` repete os fluxos com o perfil padrão dos serviços, apontando para o mesmo tipo de infraestrutura descartável. Para usar o Edge, defina `BROWSER_CHANNEL=msedge`. Consulte os resultados de referência na [etapa 1B](PLAN.md).
 

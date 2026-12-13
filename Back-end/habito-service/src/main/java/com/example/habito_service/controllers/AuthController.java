@@ -19,45 +19,18 @@ public class AuthController {
         this.authService = authService;
     }
 
-    // ===============================
-    // Registro
-    // ===============================
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody @Valid RegisterRequest dto) {
-        try {
-            if (!dto.isValid()) {
-                return ResponseEntity.badRequest().body("Preencha email ou telefone para registrar!");
-            }
-            String mensagem = authService.register(dto);
-            return ResponseEntity.ok(mensagem);
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<String> register(@Valid @RequestBody RegisterRequest dto) {
+        return ResponseEntity.ok(authService.register(dto));
     }
 
-    // ===============================
-    // Login
-    // ===============================
     @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody LoginRequest loginRequest) {
-        try {
-            String token = authService.login(loginRequest);
-            return ResponseEntity.ok(new AuthResponse(token));
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest dto) {
+        return ResponseEntity.ok(new AuthResponse(authService.login(dto)));
     }
 
-    // ===============================
-    // Logout
-    // ===============================
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(@RequestHeader("Authorization") String authHeader) {
-        try {
-            String mensagem = authService.logout(authHeader);
-            return ResponseEntity.ok(mensagem);
-        } catch (RuntimeException e) {
-            return ResponseEntity.badRequest().body(e.getMessage());
-        }
+    public ResponseEntity<String> logout(@RequestHeader(value = "Authorization", required = false) String authHeader) {
+        return ResponseEntity.ok(authService.logout(authHeader));
     }
 }

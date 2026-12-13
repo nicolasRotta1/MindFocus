@@ -1,105 +1,79 @@
 package com.example.habito_service.Exception;
 
+import com.example.habito_service.services.HabitoService.HabitoNotFoundException;
 import jakarta.persistence.EntityNotFoundException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.HashMap;
+import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
-
-    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("dd/MM/yyyy - HH:mm");
-
-    // ================================
-    // Entidade não encontrada
-    // ================================
-    @ExceptionHandler(EntityNotFoundException.class)
-    public ResponseEntity<Object> handleEntityNotFound(EntityNotFoundException ex) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("timestamp", LocalDateTime.now().format(FORMATTER));
-        body.put("status", HttpStatus.NOT_FOUND.value());
-        body.put("error", "Recurso não encontrado");
-        body.put("message", ex.getMessage());
-        return new ResponseEntity<>(body, HttpStatus.NOT_FOUND);
+    private ResponseEntity<ErrorResponse> error(HttpStatus status, String message) {
+        return ResponseEntity.status(status).body(ErrorResponse.of(status, message));
     }
 
-    // ================================
-    // UUID inválido ou argumento ilegal
-    // ================================
-    @ExceptionHandler(IllegalArgumentException.class)
-    public ResponseEntity<Object> handleIllegalArgument(IllegalArgumentException ex) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("timestamp", LocalDateTime.now().format(FORMATTER));
-        body.put("status", HttpStatus.BAD_REQUEST.value());
-        body.put("error", "Argumento inválido");
-        body.put("message", ex.getMessage());
-        return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
+    @ExceptionHandler({EntityNotFoundException.class, NoSuchElementException.class, HabitoNotFoundException.class})
+    public ResponseEntity<ErrorResponse> notFound() {
+        return error(HttpStatus.NOT_FOUND, "Recurso não encontrado.");
     }
 
-    // ================================
-    // Usuário não autenticado ou estado inválido
-    // ================================
-    @ExceptionHandler(IllegalStateException.class)
-    public ResponseEntity<Object> handleIllegalState(IllegalStateException ex) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("timestamp", LocalDateTime.now().format(FORMATTER));
-        body.put("status", HttpStatus.UNAUTHORIZED.value());
-        body.put("error", "Não autorizado");
-        body.put("message", ex.getMessage());
-        return new ResponseEntity<>(body, HttpStatus.UNAUTHORIZED);
+    @ExceptionHandler({IllegalArgumentException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class, DateTimeParseException.class})
+    public ResponseEntity<ErrorResponse> badRequest() {
+        return error(HttpStatus.BAD_REQUEST, "Dados inválidos.");
     }
 
-    // ================================
-    // Acesso negado (roles/permissões)
-    // ================================
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ErrorResponse> invalidCredentials() {
+        return error(HttpStatus.UNAUTHORIZED, "E-mail, telefone ou senha incorretos.");
+    }
+
+    @ExceptionHandler(TokenNotFoundException.class)
+    public ResponseEntity<ErrorResponse> unauthorized() {
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(ErrorResponse.unauthorized());
+    }
+
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("timestamp", LocalDateTime.now().format(FORMATTER));
-        body.put("status", HttpStatus.FORBIDDEN.value());
-        body.put("error", "Acesso negado");
-        body.put("message", ex.getMessage());
-        return new ResponseEntity<>(body, HttpStatus.FORBIDDEN);
+    public ResponseEntity<ErrorResponse> forbidden() {
+        return error(HttpStatus.FORBIDDEN, "Acesso negado.");
     }
 
-    // ================================
-    // Validação de DTOs
-    // ================================
+    @ExceptionHandler(UserAlreadyExistsException.class)
+    public ResponseEntity<ErrorResponse> duplicateContact() {
+        return error(HttpStatus.CONFLICT, "E-mail ou telefone já cadastrado.");
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> conflict() {
+        return error(HttpStatus.CONFLICT, "Os dados informados entram em conflito com um registro existente.");
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Object> handleValidationExceptions(MethodArgumentNotValidException ex) {
-        Map<String, String> errors = new HashMap<>();
-        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
-            errors.put(error.getField(), error.getDefaultMessage());
-        }
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("timestamp", LocalDateTime.now().format(FORMATTER));
-        body.put("status", HttpStatus.BAD_REQUEST.value());
-        body.put("errors", errors);
-
-        return new ResponseEntity<>(body, HttpStatus.BAD_REQUEST);
+    public ResponseEntity<ErrorResponse> validation(MethodArgumentNotValidException ex) {
+        Map<String, String> errors = new LinkedHashMap<>();
+        ex.getFieldErrors().forEach(field -> errors.putIfAbsent(field.getField(), field.getDefaultMessage()));
+        return ResponseEntity.badRequest().body(new ErrorResponse(LocalDateTime.now(), 400,
+                HttpStatus.BAD_REQUEST.getReasonPhrase(), "Dados inválidos.", errors));
     }
 
-    // ================================
-    // Erro genérico
-    // ================================
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<Object> handleAllExceptions(Exception ex) {
-        Map<String, Object> body = new HashMap<>();
-        body.put("timestamp", LocalDateTime.now().format(FORMATTER));
-        body.put("status", HttpStatus.INTERNAL_SERVER_ERROR.value());
-        body.put("error", "Erro interno do servidor");
-        body.put("message", ex.getMessage());
-        return new ResponseEntity<>(body, HttpStatus.INTERNAL_SERVER_ERROR);
+    public ResponseEntity<ErrorResponse> unexpected(Exception ex) {
+        if (ex instanceof org.springframework.web.ErrorResponse webError
+                && webError.getStatusCode().is4xxClientError()) {
+            return error(HttpStatus.valueOf(webError.getStatusCode().value()), "Solicitação inválida.");
+        }
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Erro interno do servidor. Tente novamente.");
     }
-
 }

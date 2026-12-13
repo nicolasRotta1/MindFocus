@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Eye, EyeOff, ArrowLeft, Mail, Phone } from 'lucide-react';
+import { errorMessage } from '../../config/api';
 import { register } from '../../Services/Auth';
 import { useNavigate } from 'react-router-dom';
 import './cadastro.css';
@@ -32,20 +33,19 @@ function Cadastro() {
     }
 
     try {
-      const payload = {
-      nome: formData.fullName,
-      senha: formData.password,
-      ...(identifierType === 'email'
-      ? { email: formData.identifier }
-      : { telefone: formData.identifier })
-  };
-
-  await register(payload);
-  navigate('/login');
-} catch (err: any) {
-  console.error(err);
-  setError(err.response?.data?.message || 'Erro ao cadastrar. Tente novamente.');
-}
+      await register({
+        nome: formData.fullName,
+        senha: formData.password,
+        ...(identifierType === 'email'
+          ? { email: formData.identifier }
+          : { telefone: formData.identifier }),
+      });
+      navigate('/login');
+    } catch (err) {
+      setError(errorMessage(err, 'Erro ao cadastrar. Tente novamente.'));
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -107,6 +107,8 @@ function Cadastro() {
                   type="text"
                   id="fullName"
                   name="fullName"
+                  minLength={3}
+                  maxLength={80}
                   value={formData.fullName}
                   onChange={handleChange}
                   placeholder="Seu nome completo"
@@ -192,7 +194,7 @@ function Cadastro() {
                 </div>
               </div>
 
-              {error && <p className="error-message">{error}</p>}
+              {error && <p role="alert" className="error-message">{error}</p>}
 
               <button type="submit" className="submit-button" disabled={isLoading}>
                 {isLoading ? 'Criando conta...' : 'Criar conta'}

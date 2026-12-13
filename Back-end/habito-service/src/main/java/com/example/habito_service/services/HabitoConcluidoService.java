@@ -2,7 +2,6 @@ package com.example.habito_service.services;
 
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -15,6 +14,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.example.habito_service.dto.HabitoStats;
 import com.example.habito_service.dto.ProgressHistoryDTO;
 import com.example.habito_service.enums.TipoHabito;
 import com.example.habito_service.models.Habito;
@@ -126,7 +126,7 @@ public class HabitoConcluidoService {
                 .collect(Collectors.toList());
     }
 
-    public Map<String, Object> habitoStats(UUID habitoId) {
+    public HabitoStats habitoStats(UUID habitoId) {
         Habito habito = buscarHabitoDoUsuarioLogado(habitoId); // valida dono + carrega entidade
 
         LocalDate hoje = LocalDate.now();
@@ -138,17 +138,8 @@ public class HabitoConcluidoService {
         long concluidasEsteMes = concluidoRepository.countByHabitoIdAndDateBetween(habitoId, inicioMes, hoje);
         List<LocalDate> historico = getHistory(habitoId, LocalDate.of(2020, 1, 1), hoje); // histórico completo
 
-        Map<String, Object> stats = new HashMap<>();
-        stats.put("habitoId", habitoId);
-        stats.put("nomeHabito", habito.getNome());
-        stats.put("streakAtual", streak);
-        stats.put("concluidoHoje", concluidoHoje);
-        stats.put("totalConclusoes", totalConclusoes);
-        stats.put("concluidasEsteMes", concluidasEsteMes);
-        stats.put("historico", historico);
-        stats.put("dataConsulta", hoje.toString());
-
-        return stats;
+        return new HabitoStats(habitoId, habito.getNome(), streak, concluidoHoje, totalConclusoes,
+                concluidasEsteMes, historico, hoje);
     }
 
     public long countCompletedTodayByUser() {

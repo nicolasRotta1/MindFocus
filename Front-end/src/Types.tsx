@@ -30,22 +30,23 @@ export interface HabitResponse {
 }
 
 export interface HabitStats {
-  habitoId?: string;
-  totalConcluido?: number;
-  concluidoHoje?: boolean;
-  streakAtual?: number;
-  concluidosEsteMes?: number;
-  historico?: string[]; 
-  dataConsulta?: string;
+  habitoId: string;
+  nomeHabito: string;
+  totalConclusoes: number;
+  concluidoHoje: boolean;
+  streakAtual: number;
+  concluidasEsteMes: number;
+  historico: string[];
+  dataConsulta: string;
 }
 
 export interface DashboardUsuario {
-  usuarioId?: string;
+  usuarioId: string;
   totalHabitos: number;
   concluidosHoje: number;
-  concluidosSemana?: number;
-  percentualHoje?: number;
-  dataConsulta?: string;
+  concluidosSemana: number;
+  percentualHoje: number;
+  dataConsulta: string;
   completedDays?: boolean[];
   weeklyStats?: number[];
   monthProgress?: number;

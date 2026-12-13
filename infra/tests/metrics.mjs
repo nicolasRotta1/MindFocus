@@ -46,6 +46,7 @@ export async function measure(page, database, scenario, action) {
     }
     console.log(scenario)
     console.table({ ...rows, total })
+    return rows
   } finally {
     await page.unroute(pattern)
   }

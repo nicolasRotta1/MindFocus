@@ -25,8 +25,8 @@ Interface web do sistema MindFocus, permitindo que o usuário:
 # Instalação e execução local
 
 ```bash
-cd frontend
-npm install
+cd Front-end
+npm ci
 npm run dev
 ```
 
@@ -40,30 +40,20 @@ http://localhost:5173
 
 # Configuração de ambiente
 
-No frontend deve existir um arquivo:
+O cliente [Axios](src/config/api.ts) lê duas variáveis do Vite durante o build. Para alterar os valores abaixo em desenvolvimento, use `Front-end/.env.local` e reinicie o Vite.
 
+```dotenv
+VITE_API_BASE_URL=http://localhost:8080
+VITE_NOTIFICATION_BASE_URL=http://localhost:8090
 ```
-/src/config/api.js
-```
-
-Contendo:
-
-```js
-export const API_URL = "http://localhost:8080";
-```
----
 
 # Autenticação
 
-* login gera um JWT
-* token é armazenado em localStorage
-* toda requisição autenticada inclui:
+O login usa e-mail ou telefone. A sessão mantém o JWT em `localStorage`. As rotas privadas compartilham o perfil obtido na entrada e atualizam o nome após salvar. O formulário aceita um ou ambos os contatos. A troca de senha fica fora desse fluxo.
 
-```js
-Authorization: `Bearer ${token}`
-```
+Ao receber 401 da API de hábitos em uma chamada autenticada da sessão atual, o cliente volta ao login. Se a consulta inicial falhar por indisponibilidade ou interrupção da rede, use **Tentar novamente**. As notificações podem ficar indisponíveis sem bloquear hábitos.
 
----
+**Sair** remove o token local mesmo sem conexão. Nesse caso, a API pode não receber a revogação. A exclusão da conta só encerra a sessão após confirmação da API. Veja os [contratos e dados removidos](../Back-end/README.md#perfil) e os [testes no navegador](../README.md#executar-as-verificações).
 
 # Estrutura de Pastas
 
@@ -110,5 +100,6 @@ Front-end/
 | -------------- | ------------------ | ------------ |
 | `/`            | landing            | ❌           |
 | `/login`       | login              | ❌           |
-| `/register`    | registrar          | ❌           |
+| `/cadastro`    | registrar          | ❌           |
+| `/profile`     | edição e exclusão  | ✔            |
 | `/dashboard`   | visualização geral | ✔            |

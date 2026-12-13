@@ -10,6 +10,7 @@ import {
   EyeOff,
   AlertCircle,
 } from 'lucide-react';
+import { errorMessage } from '../../config/api';
 import { login } from '../../Services/Auth';
 
 import './Login.css';
@@ -38,10 +39,8 @@ export default function LoginPage() {
 
     try {
       await login(identifier.trim(), password);
-      navigate('/dashboard');
-    } catch (err: any) {
-      console.error('Login error', err);
-      setError('Email/telefone ou senha incorretos');
+    } catch (err) {
+      setError(errorMessage(err, 'Não foi possível entrar. Tente novamente.'));
     } finally {
       setIsLoading(false);
     }
@@ -107,7 +106,7 @@ export default function LoginPage() {
                     type="text"
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="Email ou usuário"
+                    placeholder="E-mail ou telefone"
                     className="lf-input"
                     autoComplete="username"
                     required

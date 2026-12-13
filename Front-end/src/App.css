@@ -53,3 +53,23 @@ p {
 #root, #__next {
   isolation: isolate;
 }
+.session-status {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  text-align: center;
+}
+
+.session-status button {
+  padding: .75rem;
+  border-radius: .5rem;
+  background: #2563eb;
+  color: white;
+}
+
+.session-status button:last-child {
+  background: white;
+  color: #1d4ed8;
+}

@@ -1,6 +1,5 @@
 package com.example.habito_service.security;
 
-import com.example.habito_service.models.Usuario;
 import com.example.habito_service.repositories.UsuarioRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -12,7 +11,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Optional;
 import java.util.UUID;
 
 @Component
@@ -41,41 +39,15 @@ public class SecurityFilter extends OncePerRequestFilter {
 
         String token = recoverToken(request);
 
-        if (token != null) {
-
-            // Verifica se o token foi revogado (logout)
-            if (tokenBlacklistService.isBlacklisted(token)) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                return;
-            }
-
-            // ValidateToken agora retorna o SUBJECT → que é o UUID
-            String subjectId = tokenService.validateToken(token);
-
-            if (subjectId != null && !subjectId.isBlank()) {
-
+        if (token != null && !tokenBlacklistService.isBlacklisted(token)) {
+            String subject = tokenService.validateToken(token);
+            if (subject != null && !subject.isBlank()) {
                 try {
-                    UUID userId = UUID.fromString(subjectId);
-
-                    Optional<Usuario> usuarioOpt = usuarioRepository.findById(userId);
-
-                    if (usuarioOpt.isPresent()) {
-
-                        Usuario usuario = usuarioOpt.get();
-
-                        var authentication = new UsernamePasswordAuthenticationToken(
-                                usuario.getId(),
-                                null,
-                                usuario.getAuthorities()
-                        );
-                        SecurityContextHolder.getContext().setAuthentication(authentication);
-
-                    }
-
-                } catch (IllegalArgumentException e) {
-                    // Caso o subject não seja um UUID válido
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    return;
+                    usuarioRepository.findById(UUID.fromString(subject)).ifPresent(usuario ->
+                            SecurityContextHolder.getContext().setAuthentication(
+                                    new UsernamePasswordAuthenticationToken(usuario.getId(), null, usuario.getAuthorities())));
+                } catch (IllegalArgumentException invalidSubject) {
+                    // Sem autenticação, o Spring envia 401 nas rotas privadas.
                 }
             }
         }

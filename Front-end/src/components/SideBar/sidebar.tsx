@@ -14,24 +14,17 @@ export default function Sidebar() {
       </div>
 
       <nav className="mf-nav">
-        <button className="mf-nav-item active" onClick={() => navigate('/')}><Home size={20} /> <span>Dashboard</span></button>
+        <button className="mf-nav-item active" onClick={() => navigate('/dashboard')}><Home size={20} /> <span>Dashboard</span></button>
         <button className="mf-nav-item" onClick={() => navigate('/meus-habitos')}><Target size={20} /> <span>Meus Hábitos</span></button>
         <button className="mf-nav-item" onClick={() => navigate('/rotina')}><Calendar size={20} /> <span>Rotina</span></button>
         <button className="mf-nav-item" onClick={() => navigate('/profile')}><User size={20} /> <span>Perfil</span></button>
       </nav>
 
       <div className="mf-sidebar-bottom">
-        <button 
-  className="mf-logout"
-  onClick={async () => {
-    await logout();
-    window.location.href = '/login';
-  }}
->
-  <LogOut size={20} /> 
-  <span>Sair</span>
-</button>
-
+        <button className="mf-logout" onClick={logout}>
+          <LogOut size={20} />
+          <span>Sair</span>
+        </button>
       </div>
     </aside>
   );
