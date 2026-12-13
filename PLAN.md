@@ -1,8 +1,8 @@
 # Refatoração do MindFocus
 
-**Estado em 13/12/2026** — etapas 1A, 1B e 2 validadas localmente, inclusive com Docker. A próxima entrega é a etapa 3A, com migrações separadas por serviço.
+**Estado em 13/12/2026** — etapas 1A, 1B e 2 validadas localmente, inclusive com Docker. A implementação da etapa 2 está em `429bce7`. A próxima entrega é a etapa 3A, com migrações separadas por serviço.
 
-**CI remoto** — o GitHub Actions bloqueou os seis jobs da [etapa 1](https://github.com/nicolasRotta1/MindFocus/actions/runs/49170197148) antes de iniciar os runners. Conferir o workflow da etapa 2 após o push.
+**CI remoto pendente** — os seis jobs da [etapa 2](https://github.com/nicolasRotta1/MindFocus/actions/runs/49172566445) terminaram sem executar passos, como na [etapa 1](https://github.com/nicolasRotta1/MindFocus/actions/runs/49170197148). O GitHub informou bloqueio de faturamento da conta. Após regularizar a conta, reexecutar o workflow de `429bce7`.
 
 ## Ordem de execução
 
