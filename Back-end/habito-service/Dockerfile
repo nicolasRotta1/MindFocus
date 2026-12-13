@@ -9,7 +9,7 @@ WORKDIR /app
 # Copiar arquivos de configuração do Maven
 COPY pom.xml .
 COPY .mvn .mvn
-COPY mvnw .
+COPY --chmod=755 mvnw .
 
 # Baixar dependências (cache layer)
 RUN ./mvnw dependency:go-offline -B

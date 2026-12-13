@@ -16,6 +16,43 @@ O MindFocus é um aplicativo web para gerenciamento de hábitos diários, projet
 - **Containerização**: Docker e Docker Compose para deploy e ambiente de desenvolvimento.
 - **Outros**: JWT para autenticação, Spring Mail para emails, SLF4J para logs.
 
+## Executar as verificações
+
+### Serviços Java
+
+Use JDK 17 e Docker com suporte a contêineres Linux. Confira o servidor com `docker version`. O primeiro teste baixa o Maven, as dependências e as imagens. O Compose da aplicação pode ficar desligado.
+
+No PowerShell, a partir da raiz, execute os comandos abaixo. Para repetir a verificação de isolamento, execute o bloco uma segunda vez.
+
+```powershell
+Push-Location Back-end/habito-service
+.\mvnw.cmd test
+Pop-Location
+Push-Location Back-end/notification-service
+.\mvnw.cmd test
+Pop-Location
+```
+
+No Linux, execute `./mvnw test` dentro de cada uma dessas pastas.
+
+Cada `contextLoads` usa Testcontainers para iniciar MySQL 8 e RabbitMQ 3 com portas dinâmicas e liga o Spring aos dois por `@ServiceConnection`. O teste consulta a tabela e a fila do serviço, verifica que começam vazias e descarta os contêineres ao final. Se o Docker estiver indisponível, o teste falha durante a preparação. Para verificar somente a compilação, use `test-compile` no lugar de `test`.
+
+### Frontend
+
+Use Node 20.19+ e npm na pasta `Front-end`.
+
+```sh
+npm ci
+npm run lint
+npm run build
+```
+
+O [registro do ESLint](Front-end/eslint-suppressions.json) limita as ocorrências existentes por arquivo e regra. Novos avisos, contagens maiores ou permissões que sobraram após uma correção fazem o lint falhar. Depois de corrigir uma ocorrência, execute `npm run lint -- --prune-suppressions`, confira a redução no diff e inclua o registro atualizado no commit. Execute `npm run lint` novamente.
+
+### Integração contínua
+
+O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Ele compila os dois serviços e seus testes pelo wrapper no Windows. No Linux, executa a suíte de cada serviço duas vezes, verifica contêineres e volumes após cada execução e valida o estágio de build dos Dockerfiles. O frontend passa por instalação, lint e build.
+
 ## Como Rodar o Back-end
 O back-end consiste em dois serviços: `habito-service` (gerenciamento de hábitos) e `notification-service` (notificações).
 
