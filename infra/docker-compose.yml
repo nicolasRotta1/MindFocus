@@ -21,7 +21,7 @@ services:
     networks:
       - mindfocus-network
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-padmin"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_ROOT_PASSWORD mysql -h 127.0.0.1 -u root $$MYSQL_DATABASE -e 'SELECT 1'"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -45,7 +45,7 @@ services:
     networks:
       - mindfocus-network
     healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -81,7 +81,7 @@ services:
     networks:
       - mindfocus-network
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
       interval: 30s
       timeout: 10s
       retries: 10
@@ -111,8 +111,12 @@ services:
     ports:
       - "8090:8090"
     depends_on:
-      - rabbitmq
-      - habito-service
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      habito-service:
+        condition: service_started
     networks:
       - mindfocus-network
     healthcheck:
@@ -136,7 +140,7 @@ services:
     networks:
       - mindfocus-network
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
       interval: 30s
       timeout: 5s
       retries: 3

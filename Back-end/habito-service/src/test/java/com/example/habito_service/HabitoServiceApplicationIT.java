@@ -15,7 +15,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.rabbitmq.ssl.enabled=false",
+        "spring.rabbitmq.virtual-host=/"
+})
 class HabitoServiceApplicationIT {
 
     @Container

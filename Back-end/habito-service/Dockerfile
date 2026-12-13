@@ -40,7 +40,7 @@ EXPOSE 8080
 
 # Health check (requer Spring Boot Actuator ou endpoint /health)
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health 2>/dev/null || wget --no-verbose --tries=1 --spider http://localhost:8080/health 2>/dev/null || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:8080/actuator/health || exit 1
 
 # Executar aplicação com profile docker
 ENTRYPOINT ["java", "-Dspring.profiles.active=docker", "-jar", "app.jar"]

@@ -64,3 +64,24 @@ jobs:
             echo "Execução $attempt"
             ./mvnw -B -ntp -DfailIfNoTests=true test
           done
+
+      - name: Validar MySQL e RabbitMQ com Testcontainers
+        if: runner.os == 'Linux'
+        run: ./mvnw -B -ntp '-Dtest=*IT' test
+
+  flows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm test -- --local

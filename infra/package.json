@@ -1,0 +1,12 @@
+{
+  "name": "infra",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/flows.mjs"
+  },
+  "devDependencies": {
+    "mysql2": "3.26.6",
+    "playwright": "1.66.0"
+  }
+}

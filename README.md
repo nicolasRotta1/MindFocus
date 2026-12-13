@@ -39,6 +39,20 @@ Cada `contextLoads` inicia o Spring com um banco H2 exclusivo e uma simulação 
 
 Os testes opcionais `*IT` verificam a integração com MySQL e RabbitMQ via Testcontainers. Para executá-los em um ambiente com Docker, use `.\mvnw.cmd "-Dtest=*IT" test` no Windows ou `./mvnw '-Dtest=*IT' test` no Linux, dentro da pasta de cada serviço.
 
+### Fluxos completos e medições com Docker
+
+Use Docker Compose com contêineres Linux, Node 20.19+ e Chrome. Na pasta `infra`, execute os comandos abaixo em sequência. Reserve as portas locais 18080 e 18090 para as APIs de teste.
+
+```sh
+npm ci
+npm test
+npm test -- --local
+```
+
+Cada execução cria um projeto Compose exclusivo com dois usuários fictícios, banco e filas próprios. O teste cobre cadastro, login, criação, conclusão, recarga, histórico e entrega de notificação. A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
+
+`npm test` usa o perfil Spring `docker` e mede as consultas do dashboard e da rotina no build de produção. `npm test -- --local` repete os fluxos com o perfil padrão dos serviços, apontando para o mesmo tipo de infraestrutura descartável. Para usar o Edge, defina `BROWSER_CHANNEL=msedge`. Consulte os resultados de referência na [etapa 1B](PLAN.md).
+
 ### Frontend
 
 Use Node 20.19+ e npm na pasta `Front-end`.
@@ -53,7 +67,7 @@ O [registro do ESLint](Front-end/eslint-suppressions.json) limita as ocorrência
 
 ### Integração contínua
 
-O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Executa a suíte padrão de cada serviço duas vezes no Windows e no Linux, com JDK 17. O frontend passa por instalação, lint e build.
+O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Executa a suíte padrão de cada serviço duas vezes no Windows e no Linux, com JDK 17. Os jobs Linux também executam os testes de integração e os fluxos completos com Docker. O frontend passa por instalação, lint e build.
 
 ## Como Rodar o Back-end
 O back-end consiste em dois serviços: `habito-service` (gerenciamento de hábitos) e `notification-service` (notificações).

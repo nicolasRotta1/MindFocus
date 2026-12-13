@@ -3,7 +3,9 @@ import {
   Trash2,
   CheckCircle,
   Briefcase,
+  History,
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import './habitcard.css';
 import type { HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
 
@@ -60,6 +62,7 @@ const frequencyLabel: Record<HabitFrequency, string> = {
 };
 
 export default function HabitCard(props: Props) {
+  const navigate = useNavigate();
   const {
     id,
     nome,
@@ -136,6 +139,13 @@ export default function HabitCard(props: Props) {
           </button>
         )}
 
+        <button
+          className="mf-icon-btn"
+          onClick={() => navigate(`/habits/${id}/history`)}
+          title="Ver Histórico"
+        >
+          <History size={16} />
+        </button>
         <button
           className="mf-icon-btn"
           onClick={() => onEdit && onEdit(props)}

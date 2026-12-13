@@ -1,8 +1,10 @@
 package com.example.notification_service;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -15,7 +17,10 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-@SpringBootTest
+@SpringBootTest(properties = {
+        "spring.rabbitmq.ssl.enabled=false",
+        "spring.rabbitmq.virtual-host=/"
+})
 class NotificationServiceApplicationIT {
 
     @Container
@@ -25,6 +30,11 @@ class NotificationServiceApplicationIT {
     @Container
     @ServiceConnection
     static final RabbitMQContainer rabbit = new RabbitMQContainer("rabbitmq:3-management-alpine");
+
+    @AfterAll
+    static void stopConsumersBeforeBroker(@Autowired RabbitListenerEndpointRegistry listeners) {
+        listeners.stop();
+    }
 
     @Test
     void contextLoads(@Autowired JdbcTemplate jdbc, @Autowired RabbitTemplate amqp,
