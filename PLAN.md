@@ -1,12 +1,12 @@
 # Refatoração do MindFocus
 
-**Estado em 13/12/2026** — plano revisado a partir de `41801d5`. A implementação está pendente. A primeira entrega é executar os dois testes de contexto em ambiente descartável (1A).
+**Estado em 13/12/2026** — etapa 1A concluída e validada localmente sem Docker em `fdd8083`. A execução remota do CI segue pendente. A próxima entrega é caracterizar os fluxos atuais (1B).
 
 ## Ordem de execução
 
 | Prioridade | Entrega | Dependência |
 | --- | --- | --- |
-| Imediata | 1A. Ambiente isolado → 1B. Testes dos fluxos atuais | Começar com os testes existentes. Medir antes de otimizar. |
+| Imediata | 1B. Testes dos fluxos atuais | Usar a base isolada da etapa 1A e medir antes de otimizar. |
 | Alta | 2. Perfil e sessão | 1B. Primeira correção de ponta a ponta, sem migração de banco. |
 | Alta | 3A. Migrações → 3B. Edição e progresso | 1B. Resolver as regras de histórico antes de alterar os cálculos. |
 | Média | 4. Dashboard e histórico | Usar as medições de 1B e os resultados esperados de 3B. |
@@ -28,7 +28,7 @@ Manter o monorepositório, React 19 com TypeScript e Vite, os dois serviços Spr
 
 Essa divisão preserva a entrega assíncrona e permite atualizar um serviço por vez. O custo é manter dois processos, compatibilidade de eventos e recuperação de falhas. Um monólito modular simplificaria a operação, mas exigiria migrar o consumidor e os contratos atuais. Reavaliar essa opção após medir o custo de manter o fluxo de notificações. Extrair outros serviços agora aumentaria o número de chamadas nos fluxos de hábitos e estatísticas.
 
-## Ponto de partida verificado
+## Diagnóstico anterior à etapa 1A
 
 | Verificação | Resultado |
 | --- | --- |
@@ -37,7 +37,7 @@ Essa divisão preserva a entrega assíncrona e permite atualizar um serviço por
 | `mvn -o test-compile` em cada serviço | Código e testes compilaram com Maven 3.9.11 local e JDK 21. O wrapper falhou ao iniciar no ambiente Windows usado. Os POMs usam Spring Boot 3.5.7 e 3.3.5, respectivamente. |
 | `docker compose -f infra/docker-compose.yml config --quiet` | Configuração válida. A construção das imagens e a inicialização da pilha ainda precisam de validação. |
 
-Os dois testes Java existentes são `contextLoads`. A configuração padrão aponta para MySQL local com `ddl-auto=update`. A execução dos testes de contexto, a integração e as medições de desempenho ficam pendentes até o isolamento da etapa 1. Os achados a seguir vêm da leitura do código.
+Os testes originais carregavam o contexto com a configuração de desenvolvimento, que aponta para MySQL local com `ddl-auto=update`. A etapa 1A isolou a suíte de testes. A integração entre serviços e as medições de desempenho ficam para a etapa 1B.
 
 ## Etapas e critérios de aceite
 
@@ -45,11 +45,19 @@ Os dois testes Java existentes são `contextLoads`. A configuração padrão apo
 
 #### 1A. Tornar os testes existentes reproduzíveis
 
-- [ ] Validar os wrappers em checkout limpo no Windows e no Linux. Os Dockerfiles executam `./mvnw` e o Git registra ambos com modo `100644`. Conferir permissão e finais de linha no build.
-- [ ] Configurar os dois `contextLoads` com MySQL e RabbitMQ descartáveis, por exemplo via Testcontainers. Injetar conexões de teste antes de iniciar o Spring. Simular Docker indisponível e verificar que o teste interrompe antes de conectar ao banco local.
-- [ ] Executar `.\mvnw.cmd test` em cada serviço no Windows e `./mvnw test` no Linux. Registrar no CI esses comandos, `npm ci`, build e lint. Até zerar o lint, bloquear novas ocorrências por arquivo e regra e reduzir a referência a cada correção.
+- [x] Validar os wrappers em cópias limpas no Windows e no Linux. Os dois `mvnw` têm modo Git `100755` e finais de linha LF. Os arquivos `mvnw.cmd` usam CRLF no Windows.
+- [x] Isolar os dois `contextLoads` com H2 e RabbitMQ simulado em memória. Cada teste verifica a tabela e a fila vazias. As classes `*IT` com MySQL e RabbitMQ via Testcontainers ficam opcionais e fora da suíte padrão.
+- [x] Configurar o [CI](.github/workflows/ci.yml) para repetir a suíte em Windows e Linux e executar instalação, lint e build do frontend. O ESLint limita as 30 ocorrências iniciais por arquivo e regra. Uma correção exige reduzir a referência.
 
-**Aceite 1A** — duas execuções consecutivas passam em bases vazias, os recursos temporários são descartados e o procedimento está documentado.
+**Aceite local 1A** — oito execuções bem-sucedidas em cópias limpas, com oito identificadores de banco H2 distintos, zero falhas e zero testes ignorados. Os recursos em memória foram descartados ao encerrar as JVMs. [Procedimento de execução](README.md#executar-as-verificações)
+
+| Ambiente | Verificação | Resultado |
+| --- | --- | --- |
+| Windows, JDK 21 | `.\mvnw.cmd test` | Duas execuções por serviço passaram. |
+| Ubuntu 24.04 no WSL, JDK 17 | `./mvnw test` | Duas execuções por serviço passaram. |
+| Windows, Node 26 | `npm ci`, `npm run lint`, `npm run build` | Os três comandos passaram. |
+
+**Pendente** — o GitHub Actions bloqueou os cinco jobs antes de iniciar os runners. Reexecutar o [workflow de fdd8083](https://github.com/nicolasRotta1/MindFocus/actions/runs/49153830189) quando o serviço estiver disponível. A validação de imagens, do dialeto MySQL e do broker real foi adiada junto com o uso de Docker.
 
 #### 1B. Caracterizar os fluxos e medir o custo atual
 
