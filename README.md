@@ -20,7 +20,7 @@ O MindFocus é um aplicativo web para gerenciamento de hábitos diários, projet
 
 ### Serviços Java
 
-Use JDK 17 e Docker com suporte a contêineres Linux. Confira o servidor com `docker version`. O primeiro teste baixa o Maven, as dependências e as imagens. O Compose da aplicação pode ficar desligado.
+Use o JDK 17 ou 21. O wrapper baixa o Maven e as dependências na primeira execução. A suíte padrão roda sem Docker, MySQL ou RabbitMQ instalados.
 
 No PowerShell, a partir da raiz, execute os comandos abaixo. Para repetir a verificação de isolamento, execute o bloco uma segunda vez.
 
@@ -35,7 +35,9 @@ Pop-Location
 
 No Linux, execute `./mvnw test` dentro de cada uma dessas pastas.
 
-Cada `contextLoads` usa Testcontainers para iniciar MySQL 8 e RabbitMQ 3 com portas dinâmicas e liga o Spring aos dois por `@ServiceConnection`. O teste consulta a tabela e a fila do serviço, verifica que começam vazias e descarta os contêineres ao final. Se o Docker estiver indisponível, o teste falha durante a preparação. Para verificar somente a compilação, use `test-compile` no lugar de `test`.
+Cada `contextLoads` inicia o Spring com um banco H2 exclusivo e uma simulação do RabbitMQ em memória. O teste consulta a tabela e a fila do serviço e verifica que começam vazias. Os recursos existem apenas durante a execução da JVM de teste.
+
+Os testes opcionais `*IT` verificam a integração com MySQL e RabbitMQ via Testcontainers. Para executá-los em um ambiente com Docker, use `.\mvnw.cmd "-Dtest=*IT" test` no Windows ou `./mvnw '-Dtest=*IT' test` no Linux, dentro da pasta de cada serviço.
 
 ### Frontend
 
@@ -51,7 +53,7 @@ O [registro do ESLint](Front-end/eslint-suppressions.json) limita as ocorrência
 
 ### Integração contínua
 
-O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Ele compila os dois serviços e seus testes pelo wrapper no Windows. No Linux, executa a suíte de cada serviço duas vezes, verifica contêineres e volumes após cada execução e valida o estágio de build dos Dockerfiles. O frontend passa por instalação, lint e build.
+O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Executa a suíte padrão de cada serviço duas vezes no Windows e no Linux, com JDK 17. O frontend passa por instalação, lint e build.
 
 ## Como Rodar o Back-end
 O back-end consiste em dois serviços: `habito-service` (gerenciamento de hábitos) e `notification-service` (notificações).

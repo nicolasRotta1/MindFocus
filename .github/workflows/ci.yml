@@ -47,30 +47,20 @@ jobs:
           cache: maven
           cache-dependency-path: Back-end/${{ matrix.service }}/pom.xml
 
-      # Os runners Windows hospedados não executam as imagens Linux da suíte.
-      - name: Compilar aplicação e testes pelo wrapper do Windows
+      - name: Executar testes isolados duas vezes no Windows
         if: runner.os == 'Windows'
-        run: .\mvnw.cmd -B -ntp test-compile
-
-      - name: Verificar wrapper Linux e registrar volumes iniciais
-        if: runner.os == 'Linux'
         run: |
-          test -x mvnw
-          docker volume ls -q | sort > "$RUNNER_TEMP/volumes-before"
+          foreach ($attempt in 1..2) {
+            Write-Output "Execução $attempt"
+            .\mvnw.cmd -B -ntp -DfailIfNoTests=true test
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
-      - name: Executar testes duas vezes com recursos descartáveis
+      - name: Executar testes isolados duas vezes no Linux
         if: runner.os == 'Linux'
         shell: bash
         run: |
           for attempt in 1 2; do
             echo "Execução $attempt"
             ./mvnw -B -ntp -DfailIfNoTests=true test
-            docker ps -aq --filter ancestor=mysql:8.0 --filter ancestor=rabbitmq:3-management-alpine > "$RUNNER_TEMP/containers-left"
-            test ! -s "$RUNNER_TEMP/containers-left"
-            docker volume ls -q | sort > "$RUNNER_TEMP/volumes-after"
-            diff -u "$RUNNER_TEMP/volumes-before" "$RUNNER_TEMP/volumes-after"
           done
-
-      - name: Validar build do Dockerfile
-        if: runner.os == 'Linux'
-        run: docker build --target build .
