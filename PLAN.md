@@ -1,8 +1,19 @@
 # Refatoração do MindFocus
 
-**Estado em 13/12/2026** — diagnóstico e planejamento concluídos sobre `7156572`. Implementação pendente. Começar pela etapa 1.
+**Estado em 13/12/2026** — plano revisado a partir de `41801d5`. A implementação está pendente. A primeira entrega é executar os dois testes de contexto em ambiente descartável (1A).
 
-O primeiro objetivo é conseguir alterar uma funcionalidade e verificar o resultado desde o navegador até o banco e a fila. Cada etapa abaixo termina com um comportamento observável e pode ser dividida em commits menores.
+## Ordem de execução
+
+| Prioridade | Entrega | Dependência |
+| --- | --- | --- |
+| Imediata | 1A. Ambiente isolado → 1B. Testes dos fluxos atuais | Começar com os testes existentes. Medir antes de otimizar. |
+| Alta | 2. Perfil e sessão | 1B. Primeira correção de ponta a ponta, sem migração de banco. |
+| Alta | 3A. Migrações → 3B. Edição e progresso | 1B. Resolver as regras de histórico antes de alterar os cálculos. |
+| Média | 4. Dashboard e histórico | Usar as medições de 1B e os resultados esperados de 3B. |
+| Condicional | 5. Notificações | Investigar filas em 1B. Se houver perda de mensagens, antecipar a recuperação para logo após 3A. Caso contrário, seguir após 4. |
+| Fechamento | 6. Revisão integrada | Verificar as entregas anteriores em checkout limpo. |
+
+Em cada fluxo, alterar API, cliente e testes juntos, atualizar o README afetado e validar a tela em celular e desktop. Manter atualizações de dependências e movimentações de arquivos em commits separados das mudanças de comportamento.
 
 ## Arquitetura proposta
 
@@ -32,46 +43,78 @@ Os dois testes Java existentes são `contextLoads`. A configuração padrão apo
 
 ### 1. Reproduzir o sistema com dados sintéticos
 
-- [ ] Criar perfil de teste com MySQL e RabbitMQ descartáveis, por exemplo com Testcontainers. Usar relógio fixo e dois usuários fictícios. Garantir que a ausência dos contêineres interrompa o teste antes de qualquer conexão ao banco local.
-- [ ] Validar os wrappers em checkout limpo no Windows e no Linux. Os Dockerfiles executam `./mvnw` e o Git registra ambos com modo `100644`. Conferir permissão e finais de linha no build. Isolar nomes, portas e volumes do Compose de teste.
-- [ ] Adicionar testes de caracterização HTTP e um fluxo de navegador para cadastro, login, criação de hábito, conclusão, recarga, histórico e leitura da notificação de criação. Cobrir falhas conhecidas com testes de regressão junto às correções.
-- [ ] Registrar em CI build, testes e lint. Acompanhar os erros existentes por arquivo e regra até eliminá-los. Medir requisições HTTP e consultas SQL no dashboard com 1 e 50 hábitos, em períodos de 7 e 30 dias.
+#### 1A. Tornar os testes existentes reproduzíveis
 
-**Aceite** — executar duas vezes a partir de bases vazias, obter os mesmos resultados e descartar apenas os recursos de teste. Registrar comandos e medições para comparação.
+- [ ] Validar os wrappers em checkout limpo no Windows e no Linux. Os Dockerfiles executam `./mvnw` e o Git registra ambos com modo `100644`. Conferir permissão e finais de linha no build.
+- [ ] Configurar os dois `contextLoads` com MySQL e RabbitMQ descartáveis, por exemplo via Testcontainers. Injetar conexões de teste antes de iniciar o Spring. Simular Docker indisponível e verificar que o teste interrompe antes de conectar ao banco local.
+- [ ] Executar `.\mvnw.cmd test` em cada serviço no Windows e `./mvnw test` no Linux. Registrar no CI esses comandos, `npm ci`, build e lint. Até zerar o lint, bloquear novas ocorrências por arquivo e regra e reduzir a referência a cada correção.
+
+**Aceite 1A** — duas execuções consecutivas passam em bases vazias, os recursos temporários são descartados e o procedimento está documentado.
+
+#### 1B. Caracterizar os fluxos e medir o custo atual
+
+- [ ] Subir a pilha de teste com nomes, portas e volumes isolados. Verificar a prontidão de MySQL e RabbitMQ antes dos serviços. Hoje o Compose fixa `container_name` e o serviço de notificações depende apenas de RabbitMQ, embora também grave no MySQL.
+- [ ] Criar dois usuários sintéticos. Cobrir por HTTP e navegador cadastro, login, criação de hábito, conclusão, recarga e histórico. Em teste independente, criar um hábito e aguardar a notificação com prazo limitado. Registrar cada falha reproduzida e adicionar um teste de regressão com a correção.
+- [ ] Conferir nos perfis local e Docker quais filas recebem o evento e quais são consumidas. A chave `habito.criado` está vinculada a `mindfocus.notification.queue` e `habito.criado.listener.queue`. O único listener encontrado lê a segunda. Medir o saldo das duas após o processamento.
+- [ ] No build de produção, medir a abertura do dashboard sem filtros com 1 e 50 hábitos. Medir separadamente `/rotina` com 7 e 30 dias inclusivos. Registrar chamadas HTTP por rota, consultas SQL por requisição e bytes das respostas para os mesmos dados. Excluir preparação dos dados e verificações de saúde.
+
+**Aceite 1B** — registrar aqui os comandos, resultados e contagens por cenário. Distinguir falha funcional de falha na inicialização e reproduzir cada divergência antes de mudar a regra.
 
 ### 2. Alinhar sessão, perfil e contratos HTTP
 
 - [ ] Corrigir primeiro a edição do perfil. [Auth.ts](Front-end/src/Services/Auth.ts) envia `PATCH` e [UsuarioController](Back-end/habito-service/src/main/java/com/example/habito_service/controllers/UsuarioController.java) expõe `PUT /api/usuarios/atual`. Usar o contrato existente, revisar os campos obrigatórios para contas com um só contato e impedir confirmação de troca de senha enquanto o DTO ignorar esse campo.
-- [ ] Centralizar sessão, usuário atual e tratamento de falhas dos dois clientes HTTP. Hoje `fetchCurrentUser` converte qualquer erro em `null` e `PrivateRoute` descarta a sessão. Distinguir sessão expirada de indisponibilidade temporária.
+- [ ] Centralizar sessão e usuário atual no cliente Axios compartilhado pelas duas APIs. Hoje `fetchCurrentUser` converte qualquer erro em `null` e `PrivateRoute` descarta a sessão. Distinguir sessão expirada de indisponibilidade temporária. Uma falha de notificações deve permitir continuar usando hábitos.
+- [ ] Testar a exclusão da conta sintética com hábitos e registros diários. [Profile](Front-end/src/pages/Profile/profile.tsx) navega para o login após excluir, mas o cliente mantém o token. Limpar a sessão após sucesso e conferir a navegação ao recarregar. Registrar separadamente o destino das notificações, que pertencem ao outro serviço.
 - [ ] Definir DTOs e exemplos testados para login por identificador, perfil, hábitos, estatísticas e erros. Alinhar `totalConclusoes` e `concluidasEsteMes` com [Types.tsx](Front-end/src/Types.tsx). Reutilizar o tratamento global de erros e retirar detalhes internos das respostas.
 
 **Aceite** — editar o nome, recarregar e conferir o valor persistido. Testar cadastro por cada contato suportado, dados inválidos, interrupção de rede, expiração e logout. Verificar que os dados dos dois usuários permanecem separados.
 
 ### 3. Preservar os dados e unificar o progresso
 
-- [ ] Versionar o esquema com Flyway por serviço, com históricos de migração distintos no banco compartilhado. Ensaiar criação do zero e atualização de uma base sintética no formato anterior. Comparar UUIDs, vínculos, datas, valores e contagens antes de trocar `ddl-auto=update` por `validate`.
-- [ ] Separar a edição de metadados do registro diário. [NewHabitModal](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) envia progresso zero na edição. `HabitoService.atualizarHabito` deixa de aplicar meta, unidade e preferência de notificação. Testar cada campo isoladamente.
-- [ ] Consolidar `/concluir?valor=...` e a atualização de progresso em uma transação. Hoje [HabitsService.ts](Front-end/src/Services/HabitsService.ts) faz dois POSTs e ignora a falha do segundo. Manter `/progresso` compatível durante a transição. Usar a unicidade existente de hábito e data para tratar repetição e concorrência.
-- [ ] Extrair uma regra comum para cartão, histórico, sequência e totais. Hoje `isCompletedOn` exige atingir a meta quantitativa e `calculateStreak` conta qualquer registro. Injetar `Clock` e explicitar o fuso do dia de referência.
+#### 3A. Versionar o esquema antes de alterar tabelas
 
-**Aceite** — com meta 10, registrar 4, 10, repetir 10, reduzir para 4 e desfazer. Conferir percentual, conclusão, sequência e histórico após cada recarga. Repetir com hábito sim/não, virada do dia e duas gravações simultâneas. Editar o nome deve preservar o progresso.
+- [ ] Versionar o esquema com Flyway por serviço, com históricos de migração distintos no banco compartilhado. Ensaiar criação do zero e atualização de uma base sintética no formato anterior. Comparar UUIDs, vínculos, datas, valores e contagens antes de trocar `ddl-auto=update` por `validate`.
+- [ ] Testar a primeira inicialização em ambas as ordens, com o esquema vazio e com tabelas do outro serviço já presentes. Identificar explicitamente a versão inicial de cada conjunto de tabelas. Interromper a migração se a estrutura existente divergir da versão reconhecida.
+
+**Aceite 3A** — a segunda inicialização não repete migrações. Validar os UUIDs binários, a chave única por hábito e dia e as relações entre usuário, hábito e registro. Executar a versão anterior sobre o esquema expandido antes de migrar os clientes.
+
+#### 3B. Corrigir edição e registro diário em entregas separadas
+
+- [ ] Separar os campos editáveis do estado diário. [NewHabitModal](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) envia progresso zero na edição e `HabitoRequest` atribui valores padrão a campos omitidos. Corrigir o envio e o mapeamento de meta e unidade. A preferência de notificação depende da etapa 5.
+- [ ] Consolidar `/concluir?valor=...` e a atualização de progresso em uma transação. Hoje [HabitsService.ts](Front-end/src/Services/HabitsService.ts) faz dois POSTs e ignora a falha do segundo. Manter `/progresso` compatível durante a transição. Usar a unicidade existente de hábito e data para tratar repetição e concorrência.
+- [ ] Usar o registro por hábito e data como fonte do valor diário. Derivar conclusão, percentual, sequência, filtros e totais pela mesma regra. Hoje `isCompletedOn` exige atingir a meta e `calculateStreak` conta qualquer registro. O cartão quantitativo reconstrói o valor a partir do percentual arredondado. Retornar o valor registrado pela API.
+- [ ] Injetar `Clock` e definir o dia de referência da API. No navegador, tratar `YYYY-MM-DD` como data de calendário. Testar em UTC e `America/Sao_Paulo`. Em Node, `new Date('2026-12-01')` formatado em São Paulo produziu 30/11/2026. Verificar dia da semana, mês e virada do dia nas duas telas.
+
+**Aceite 3B** — testar a proposta abaixo com um hábito novo, meta 10 e nenhum registro anterior. Conferir API, banco e interface após recarga. A redução direta após concluir é um teste de API. O cartão atual oferece desfazer nessa situação.
+
+| Ação no mesmo dia | Registros do dia | Progresso | Sequência |
+| --- | --- | --- | --- |
+| Registrar 4 | 1 | 40% | 0 |
+| Registrar 10 duas vezes, inclusive em paralelo | 1 | 100% | 1 |
+| Renomear | 1 | 100% | 1 |
+| Corrigir para 4 | 1 | 40% | 0 |
+| Desfazer duas vezes | 0 | 0% | 0 |
+
+Repetir conclusão e reversão com `SIM_NAO`. Testar 1 de 3 para conferir o valor original após arredondamento. Simular falha durante a gravação e confirmar que a transação preserva o estado anterior. No dia seguinte, iniciar o cartão pendente e manter o histórico de ontem.
 
 ### 4. Reduzir o custo do dashboard e do histórico
 
 - [ ] Unificar a consulta de `/dashboard/usuario` e `/dashboard/overview` mantendo as duas rotas. Mover agregações de `HabitoConcluidoController` para consultas por usuário e período. Substituir as buscas por hábito dentro dos laços por dia em `HabitoConcluidoService`.
 - [ ] Retornar os dados dos cartões em lote. Compartilhar a consulta entre [Dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) e [HeaderDashboard](Front-end/src/components/HeaderDashboard/headerdashboard.tsx). Hoje ambos pedem estatísticas por hábito e a página ainda consulta `concluido-hoje` individualmente.
-- [ ] Preservar a diferença entre a lista filtrada e os totais do usuário. Carregar histórico detalhado ao abrir a tela correspondente. Atualizar o cartão e os totais após uma alteração.
+- [ ] Preservar a diferença entre lista filtrada e totais globais. Compartilhar o resultado da mutação entre cartão, cabeçalho e resumo. Revisar o carregamento `EAGER` de `Habito.concluidoList` e usar projeções para evitar carregar todo o histórico na listagem.
+- [ ] Consolidar os dois efeitos de [HabitHistory](Front-end/src/pages/HabitHistory/habithistory.tsx) que chamam `loadHistory` ao montar. Incluir o identificador do hábito nas dependências. Ao trocar rapidamente de filtro, período ou hábito, ignorar respostas antigas. Validar intervalos invertidos e períodos anteriores à criação.
 
-**Aceite** — comparar com a etapa 1. A quantidade de requisições e consultas por tela deve permanecer constante ao passar de 1 para 50 hábitos e de 7 para 30 dias. Conferir valores com lista vazia, filtros, progresso parcial e mudança de mês.
+**Aceite** — repetir 1B. O dashboard deve fazer zero consultas HTTP individuais a `/stats` e `/concluido-hoje`. A quantidade de chamadas HTTP e consultas SQL por tela deve permanecer constante entre os cenários de cada tela. Conferir também os bytes transferidos para detectar histórico completo embutido. Forçar respostas fora de ordem e verificar que a tela reflete a última seleção.
 
 ### 5. Tornar as notificações recuperáveis
 
 - [ ] Documentar e testar o JSON de `HabitoEvent` entre produtor e consumidor. O produtor envia `CRIADO`, `ATUALIZADO` e `DELETADO`. O consumidor reconhece também `CONCLUIDO`, mas o fluxo de conclusão atual não publica esse evento. A entrega observada no código é a caixa de notificações interna.
-- [ ] Mapear as filas e seus consumidores antes de desativar rotas. A chave `habito.criado` atende vários tipos de evento. Definir versão e identificador estável do evento, aceitar o formato anterior durante a migração e implantar primeiro o consumidor compatível.
-- [ ] Tratar falhas hoje capturadas em `HabitoProducer`, `HabitoConsumer` e `NotificationService`. Gravar evento pendente na transação do hábito (outbox), confirmar publicação e deduplicar por identificador no consumidor. Limitar tentativas e encaminhar falhas persistentes para uma fila de erros.
-- [ ] Separar persistência e leitura do controlador de notificações. Testar lista, contador e marcação de leitura com a preferência de notificação definida.
+- [ ] Usar o mapa de 1B para escolher a fila de entrega. Conferir consumidores externos e mensagens pendentes antes de remover vínculos. Testar o JSON antigo e o novo com o consumidor atualizado. O formato antigo carece de identificador de evento. Drenar a fila legada antes de exigir esse campo.
+- [ ] Publicar primeiro o consumidor compatível. Persistir notificação e identificador único do evento na mesma transação. Propagar falhas de gravação ao listener, limitar tentativas e encaminhar falhas persistentes para uma fila de erros.
+- [ ] Depois, no produtor, gravar o evento com versão e ID estável na transação do hábito (outbox). Só marcar como enviado após confirmação do broker e verificação do roteamento. Medir quantidade e idade dos eventos pendentes. Ensaiar a retomada após reinício.
+- [ ] Separar persistência e leitura do controlador. O campo `notificacaoAtiva` existe apenas no frontend. Se a preferência for adotada, incluir uma migração própria, mapear entrada e resposta e testar a opção ao criar, editar e excluir. Corrigir o texto “Receba lembretes” de acordo com a entrega disponível.
 
-**Aceite** — interromper o broker, salvar, restabelecer o broker e reenviar o mesmo evento. Deve aparecer uma única notificação. Uma transação revertida gera zero notificações. Repetir a leitura mantém o contador correto.
+**Aceite** — com notificações habilitadas, interromper o broker, criar um hábito e restabelecer o broker. Simular queda após publicar e antes de marcar o envio. Após a recuperação e a reentrega do mesmo ID, conferir uma notificação e zero envios pendentes para esse evento. Uma transação revertida gera zero eventos. Repetir a leitura mantém o contador correto. Confirmar que mensagens inválidas chegam à fila de erros e que as seguintes continuam sendo processadas.
 
 ### 6. Consolidar a interface e a operação
 
@@ -86,12 +129,15 @@ Os dois testes Java existentes são `contextLoads`. A configuração padrão apo
 
 | Quando | Proposta inicial | Risco a conferir |
 | --- | --- | --- |
-| Etapa 3 | Progresso parcial fica visível e só a meta atingida entra na sequência. Preservar a meta aplicável ao dia do registro. | Alterar a meta pode reclassificar o histórico. Verificar o que é possível reconstruir com os dados antigos. |
-| Etapa 3 | Preservar a contagem diária atual até definir o efeito das frequências semanal e mensal, o fuso e o início de cada período. | Mudar o calendário altera percentuais e sequências anteriores. |
-| Etapa 5 | Respeitar `notificacaoAtiva` e manter os três eventos emitidos hoje. Tratar lembretes agendados, e-mail, push externo e aviso de conclusão como decisões de produto. | Ativar novos disparos altera o volume e a expectativa de quem já usa o sistema. |
+| 3B | Contar somente metas atingidas na sequência. Guardar meta, unidade e tipo vigentes nos novos registros. | Os antigos guardam data e valor. Antes da primeira edição, comparar a leitura antiga com a migrada e identificar valores inferidos. Uma meta anterior pode ser irrecuperável. |
+| 3B | Preservar a contagem diária atual até definir o efeito das frequências semanal e mensal, o fuso e o início do período. | Mudar o calendário altera percentuais e sequências anteriores. |
+| 4 | Manter inicialmente o total de hábitos atuais como denominador do histórico global. | Criar ou excluir um hábito altera o percentual de dias passados. Reconstruir o conjunto ativo em cada dia exigiria histórico de exclusões. |
+| 5 | Manter os três eventos existentes e a entrega interna como padrão para hábitos legados. Definir o efeito de uma preferência desativada antes de persistir o campo. | O backend atual não conserva escolhas anteriores. Lembretes agendados, e-mail, push externo e aviso de conclusão ampliam o escopo. |
 
 ## Entrega e reversão
 
 Em cada bloco, publicar primeiro a mudança compatível da API ou do consumidor, depois migrar o cliente ou produtor. Retirar o contrato antigo após verificar seus consumidores. Aplicar mudanças de esquema aditivas e testar a versão anterior sobre o esquema expandido. Ensaiar restauração em base descartável antes de remover colunas ou tabelas.
+
+Se houver divergência nos registros migrados, interromper a promoção e reconciliar os dados antes de continuar. Em caso de regressão na mensageria, manter o consumidor compatível enquanto houver eventos novos na fila ou na outbox. Conferir pendências e duplicatas antes de retomar a publicação.
 
 Ao concluir um bloco, marcar os itens, registrar testes e pendências neste arquivo, revisar o diff, fazer commit apenas do escopo e conferir o hash após o push.
