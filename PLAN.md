@@ -1,13 +1,14 @@
 # Refatoração do MindFocus
 
-**Estado em 13/12/2026** — etapa 1A concluída e validada localmente sem Docker em `fdd8083`. A execução remota do CI segue pendente. A próxima entrega é caracterizar os fluxos atuais (1B).
+**Estado em 13/12/2026** — etapas 1A e 1B validadas localmente, inclusive com Docker, em `0131f56`. A próxima entrega é a etapa 2, começando pela edição do perfil.
+
+**CI remoto pendente** — o GitHub Actions bloqueou os seis jobs antes de iniciar os runners. Reexecutar o [workflow de 0131f56](https://github.com/nicolasRotta1/MindFocus/actions/runs/49170197148) quando a conta estiver liberada.
 
 ## Ordem de execução
 
 | Prioridade | Entrega | Dependência |
 | --- | --- | --- |
-| Imediata | 1B. Testes dos fluxos atuais | Usar a base isolada da etapa 1A e medir antes de otimizar. |
-| Alta | 2. Perfil e sessão | 1B. Primeira correção de ponta a ponta, sem migração de banco. |
+| Imediata | 2. Perfil e sessão | Usar os fluxos verificados em 1B e acrescentar o teste de edição do perfil. |
 | Alta | 3A. Migrações → 3B. Edição e progresso | 1B. Resolver as regras de histórico antes de alterar os cálculos. |
 | Média | 4. Dashboard e histórico | Usar as medições de 1B e os resultados esperados de 3B. |
 | Condicional | 5. Notificações | Investigar filas em 1B. Se houver perda de mensagens, antecipar a recuperação para logo após 3A. Caso contrário, seguir após 4. |
@@ -37,7 +38,7 @@ Essa divisão preserva a entrega assíncrona e permite atualizar um serviço por
 | `mvn -o test-compile` em cada serviço | Código e testes compilaram com Maven 3.9.11 local e JDK 21. O wrapper falhou ao iniciar no ambiente Windows usado. Os POMs usam Spring Boot 3.5.7 e 3.3.5, respectivamente. |
 | `docker compose -f infra/docker-compose.yml config --quiet` | Configuração válida. A construção das imagens e a inicialização da pilha ainda precisam de validação. |
 
-Os testes originais carregavam o contexto com a configuração de desenvolvimento, que aponta para MySQL local com `ddl-auto=update`. A etapa 1A isolou a suíte de testes. A integração entre serviços e as medições de desempenho ficam para a etapa 1B.
+Os testes originais carregavam o contexto com a configuração de desenvolvimento, que aponta para MySQL local com `ddl-auto=update`. A etapa 1A isolou a suíte de testes.
 
 ## Etapas e critérios de aceite
 
@@ -57,16 +58,43 @@ Os testes originais carregavam o contexto com a configuração de desenvolviment
 | Ubuntu 24.04 no WSL, JDK 17 | `./mvnw test` | Duas execuções por serviço passaram. |
 | Windows, Node 26 | `npm ci`, `npm run lint`, `npm run build` | Os três comandos passaram. |
 
-**Pendente** — o GitHub Actions bloqueou os cinco jobs antes de iniciar os runners. Reexecutar o [workflow de fdd8083](https://github.com/nicolasRotta1/MindFocus/actions/runs/49153830189) quando o serviço estiver disponível. A validação de imagens, do dialeto MySQL e do broker real foi adiada junto com o uso de Docker.
+**Validação com Docker** — os dois `*IT` passaram com MySQL 8 e RabbitMQ 3 em contêineres descartáveis. A primeira execução reproduziu um erro de TLS ao conectar ao broker. Os testes agora usam AMQP e o virtual host `/` do contêiner. No PowerShell, executar `.\mvnw.cmd "-Dtest=*IT" test` em cada serviço. O CI executa a integração no Linux.
 
 #### 1B. Caracterizar os fluxos e medir o custo atual
 
-- [ ] Subir a pilha de teste com nomes, portas e volumes isolados. Verificar a prontidão de MySQL e RabbitMQ antes dos serviços. Hoje o Compose fixa `container_name` e o serviço de notificações depende apenas de RabbitMQ, embora também grave no MySQL.
-- [ ] Criar dois usuários sintéticos. Cobrir por HTTP e navegador cadastro, login, criação de hábito, conclusão, recarga e histórico. Em teste independente, criar um hábito e aguardar a notificação com prazo limitado. Registrar cada falha reproduzida e adicionar um teste de regressão com a correção.
-- [ ] Conferir nos perfis local e Docker quais filas recebem o evento e quais são consumidas. A chave `habito.criado` está vinculada a `mindfocus.notification.queue` e `habito.criado.listener.queue`. O único listener encontrado lê a segunda. Medir o saldo das duas após o processamento.
-- [ ] No build de produção, medir a abertura do dashboard sem filtros com 1 e 50 hábitos. Medir separadamente `/rotina` com 7 e 30 dias inclusivos. Registrar chamadas HTTP por rota, consultas SQL por requisição e bytes das respostas para os mesmos dados. Excluir preparação dos dados e verificações de saúde.
+- [x] Subir cinco contêineres com [Compose isolado](infra/compose.test.yml), aguardando MySQL e RabbitMQ antes dos dois serviços. O teste remove contêineres, volumes, rede e imagens próprias ao terminar.
+- [x] Validar cadastro, login, criação, conclusão e histórico por HTTP e pelo Chrome com dois usuários sintéticos. O [fluxo de navegador](infra/tests/flows.mjs) também recarrega o dashboard e abre o histórico individual.
+- [x] Criar outro hábito e aguardar a notificação por até 30 segundos. Comparar as filas nos perfis Spring `default` e `docker` com serviços descartáveis.
+- [x] Medir o dashboard sem filtros e os períodos de 7 e 30 dias inclusivos em `/rotina`. Em `infra`, executar `npm ci`, `npm test` e `npm test -- --local`. A coleta de métricas ocorre no perfil Docker.
 
-**Aceite 1B** — registrar aqui os comandos, resultados e contagens por cenário. Distinguir falha funcional de falha na inicialização e reproduzir cada divergência antes de mudar a regra.
+**Falhas reproduzidas** — o healthcheck do serviço de hábitos exigia autenticação e o Nginx escutava em IPv4. As sondas agora consultam `127.0.0.1` e o endpoint de saúde de hábitos aceita a consulta sem login. No navegador, o cartão usado para hábitos sim/não omitia o botão de histórico. O teste falhou nesse clique, passou após a correção e confirmou um dia concluído após a recarga.
+
+**Filas** — em ambos os perfis, após duas criações e uma conclusão por HTTP, a notificação chegou. A captura ocorreu antes do fluxo no navegador. Nenhuma fila tinha mensagens aguardando confirmação.
+
+| Fila | Mensagens prontas | Consumidores |
+| --- | ---: | ---: |
+| `habito.criado.listener.queue` | 0 | 3 |
+| `mindfocus.notification.queue` | 2 | 0 |
+| `mindfocus.habito.queue` | 2 | 0 |
+
+Na etapa 5, verificar o destino das duas filas com acúmulo antes de remover vínculos. Os três consumidores pertencem ao listener configurado no serviço de notificações.
+
+**Dashboard** — build de produção, um hábito concluído hoje e os demais pendentes. Cada coluna mostra chamadas GET, total de SELECTs e bytes dos corpos de resposta, nessa ordem.
+
+| Rota | 1 hábito | 50 hábitos |
+| --- | ---: | ---: |
+| `/api/usuarios/atual` | 2 / 4 / 114 | 2 / 4 / 114 |
+| `/api/habitos` | 2 / 8 / 452 | 2 / 106 / 22.502 |
+| `/api/habitos/dashboard/usuario` | 1 / 22 / 158 | 1 / 855 / 157 |
+| `/api/habitos/{id}/stats` | 2 / 24 / 418 | 100 / 1.200 / 20.018 |
+| `/api/habitos/dashboard/historico` | 1 / 25 / 549 | 1 / 760 / 554 |
+| `/api/notifications/unread/count` | 1 / 1 / 1 | 1 / 1 / 2 |
+| `/api/habitos/{id}/concluido-hoje` | 1 / 5 / 22 | 50 / 250 / 1.149 |
+| **Total** | **10 / 89 / 1.714** | **157 / 3.176 / 44.496** |
+
+**Rotina** — após abrir a página com 50 hábitos, medir somente a troca do período. Cada alteração fez um GET em `/api/habitos/dashboard/historico`. Em 7 dias foram 760 SELECTs e 554 bytes. Em 30 dias foram 3.083 SELECTs e 2.164 bytes.
+
+O [medidor](infra/tests/metrics.mjs) serializa os GETs e calcula o delta de SELECTs com FROM no banco de teste pelo `performance_schema`. Exclui preparação, arquivos estáticos, preflight e sondas. A contagem de bytes usa o corpo decodificado. Duas execuções em ambientes novos produziram os mesmos totais. Repetir com o mesmo dia da semana ao comparar o resumo semanal na etapa 4.
 
 ### 2. Alinhar sessão, perfil e contratos HTTP
 
