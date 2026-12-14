@@ -1,15 +1,14 @@
 # Refatoração do MindFocus
 
-**Estado em 13/12/2026** — etapas 1A, 1B e 2 validadas localmente, inclusive com Docker. A implementação da etapa 2 está em `429bce7`. A próxima entrega é a etapa 3A, com migrações separadas por serviço.
+**Estado em 14/12/2026** — etapas 1A, 1B, 2 e 3A validadas localmente. A próxima entrega é a etapa 3B, começando pela edição de hábitos.
 
-**CI remoto pendente** — os seis jobs da [etapa 2](https://github.com/nicolasRotta1/MindFocus/actions/runs/49172566445) terminaram sem executar passos, como na [etapa 1](https://github.com/nicolasRotta1/MindFocus/actions/runs/49170197148). O GitHub informou bloqueio de faturamento da conta. Após regularizar a conta, reexecutar o workflow de `429bce7`.
+**CI remoto em pausa** — o [workflow da etapa 2](https://github.com/nicolasRotta1/MindFocus/actions/runs/49172566445/attempts/2) continuou bloqueado por faturamento na segunda tentativa. O responsável abriu um chamado no GitHub. A etapa 3A foi verificada apenas localmente.
 
 ## Ordem de execução
 
 | Prioridade | Entrega | Dependência |
 | --- | --- | --- |
-| Imediata | 3A. Versionar o esquema | Partir das bases sintéticas usadas nas etapas 1B e 2. |
-| Alta | 3B. Edição e progresso | Concluir 3A e resolver as regras de histórico antes de alterar os cálculos. |
+| Imediata | 3B. Edição e progresso | Preservar o estado diário na edição e resolver as regras de histórico antes de alterar os cálculos. |
 | Média | 4. Dashboard e histórico | Usar as medições de 1B e os resultados esperados de 3B. |
 | Condicional | 5. Notificações | Investigar filas em 1B. Se houver perda de mensagens, antecipar a recuperação para logo após 3A. Caso contrário, seguir após 4. |
 | Fechamento | 6. Revisão integrada | Verificar as entregas anteriores em checkout limpo. |
@@ -113,10 +112,14 @@ O [medidor](infra/tests/metrics.mjs) serializa os GETs e calcula o delta de SELE
 
 #### 3A. Versionar o esquema antes de alterar tabelas
 
-- [ ] Versionar o esquema com Flyway por serviço, com históricos de migração distintos no banco compartilhado. Ensaiar criação do zero e atualização de uma base sintética no formato anterior. Comparar UUIDs, vínculos, datas, valores e contagens antes de trocar `ddl-auto=update` por `validate`.
-- [ ] Testar a primeira inicialização em ambas as ordens, com o esquema vazio e com tabelas do outro serviço já presentes. Identificar explicitamente a versão inicial de cada conjunto de tabelas. Interromper a migração se a estrutura existente divergir da versão reconhecida.
+- [x] Criar [V1 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) e [V1 de notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql) a partir do MySQL 8.0 gerado por `d966de4`. Os históricos são `flyway_habito_history` e `flyway_notification_history`. A linha de base 0 permite que a V1 de cada serviço rode mesmo se o outro já ocupou o banco. Hibernate usa `validate` nos dois perfis. H2 continua com `create-drop` e sem Flyway.
+- [x] Conferir o conjunto de tabelas de cada serviço antes de migrar. Sem histórico, aceitar conjunto vazio ou V1 reconhecida. O [ensaio local](infra/tests/migrations.mjs) criou bancos nas duas ordens, reiniciou os serviços e comparou os históricos completos. Cada serviço aplicou sua V1 uma única vez.
+- [x] Ensaiar a atualização de uma base sintética criada pelos serviços de `d966de4`. Comparar todas as linhas de usuários, hábitos, registros e notificações após migrar, executar os binários anteriores e voltar aos atuais. UUIDs binários, relações, datas, valores e contagens foram preservados. A chave única recusou a repetição do hábito na mesma data.
+- [x] Remover a chave estrangeira de um registro diário e alterar o tamanho do título da notificação em outra base descartável. Os dois serviços recusaram a estrutura antes de criar históricos.
 
-**Aceite 3A** — a segunda inicialização não repete migrações. Validar os UUIDs binários, a chave única por hábito e dia e as relações entre usuário, hábito e registro. Executar a versão anterior sobre o esquema expandido antes de migrar os clientes.
+**Validação local** — seis testes Java passaram, incluindo dois com Testcontainers. Em `infra`, `npm run test:migrations`, `npm test` e `npm test -- --local` passaram, incluindo os fluxos HTTP e Chrome nos dois perfis. Ver [instruções de reprodução e recuperação](README.md#migrações-mysql). Nenhuma migração foi executada sobre dados reais.
+
+**Antes da próxima migração** — a comparação de `SHOW CREATE TABLE` com a V1 é estrita e inclui collation, ordem e nomes de índices. Atualizar a verificação por versão ao criar V2. O MySQL legado aceita `NULL` em `habitos_concluidos.habito_id`, apesar do mapeamento da associação. A V1 mantém essa definição. Conferir registros sem vínculo e definir o tratamento antes de exigir `NOT NULL`.
 
 #### 3B. Corrigir edição e registro diário em entregas separadas
 

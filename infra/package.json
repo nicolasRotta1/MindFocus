@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node tests/flows.mjs"
+    "test": "node tests/flows.mjs",
+    "test:migrations": "node tests/migrations.mjs"
   },
   "devDependencies": {
     "mysql2": "3.26.6",

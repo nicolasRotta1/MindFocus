@@ -4,10 +4,10 @@ import { fileURLToPath } from 'node:url'
 import mysql from 'mysql2/promise'
 
 const profile = process.argv.includes('--local') ? 'default' : 'docker'
-const project = 'mindfocus-test-' + randomBytes(6).toString('hex')
+export const project = 'mindfocus-test-' + randomBytes(6).toString('hex')
 const secret = randomBytes(32).toString('hex')
 
-function compose(...args) {
+export function compose(...args) {
   return execFileSync('docker', ['compose', '-p', project, '-f', 'compose.test.yml', ...args], {
     cwd: fileURLToPath(new URL('../', import.meta.url)),
     env: { ...process.env, TEST_SECRET: secret, TEST_PROFILE: profile },
@@ -22,11 +22,11 @@ export function queueStatus() {
   console.log('Fila, prontas, em processamento, consumidores\n' + output)
 }
 
-export async function withStack(run) {
+export async function withStack(run, services = []) {
   console.log('Ambiente de teste', project, 'perfil', profile)
   let database
   try {
-    compose('up', '--detach', '--build', '--quiet-build', '--wait', '--wait-timeout', '240')
+    compose('up', '--detach', '--build', '--quiet-build', '--wait', '--wait-timeout', '240', ...services)
     const address = compose('port', 'mysql', '3306')
     database = await mysql.createConnection({
       host: '127.0.0.1',
@@ -35,13 +35,13 @@ export async function withStack(run) {
       password: secret,
       database: 'performance_schema',
     })
-    const frontend = 'http://' + compose('port', 'frontend', '80')
+    const frontend = services.length ? null : 'http://' + compose('port', 'frontend', '80')
     await run(frontend, database)
   } finally {
     try {
       await database?.end()
     } finally {
-      compose('down', '--volumes', '--rmi', 'local')
+      compose('--profile', 'legacy', 'down', '--volumes', '--rmi', 'local')
     }
   }
 }

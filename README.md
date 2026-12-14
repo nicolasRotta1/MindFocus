@@ -53,6 +53,21 @@ Cada execução cria um projeto Compose exclusivo com três usuários fictícios
 
 `npm test` usa o perfil Spring `docker` e mede as consultas do dashboard e da rotina no build de produção. `npm test -- --local` repete os fluxos com o perfil padrão dos serviços, apontando para o mesmo tipo de infraestrutura descartável. Para usar o Edge, defina `BROWSER_CHANNEL=msedge`. Consulte os resultados de referência na [etapa 1B](PLAN.md).
 
+### Migrações MySQL
+
+Cada serviço usa Flyway na inicialização e o Hibernate valida o resultado com `ddl-auto=validate`. A suíte H2 é a única exceção. As duas aplicações usam o mesmo banco MySQL 8.0.
+
+| Serviço | Histórico | Tabelas da versão 1 |
+| --- | --- | --- |
+| [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `habitos`, `habitos_concluidos` |
+| [Notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_notification_history` | `notificacoes` |
+
+O início na versão 0 permite aplicar a V1 mesmo quando o outro serviço já criou tabelas. A V1 cria apenas tabelas ausentes. Antes de migrar, cada serviço aceita seu conjunto vazio sem histórico ou compara o conjunto inteiro com o DDL de referência do commit `d966de4`. A verificação de `SHOW CREATE TABLE` é estrita, inclusive para nomes de índices, ordem de colunas e collation. Diferenças podem interromper a inicialização mesmo em esquemas funcionalmente semelhantes.
+
+Antes de atualizar uma base existente, faça backup e ensaie a restauração numa cópia. Se a validação falhar, compare a tabela indicada com a V1. Preserve o histórico e reconcilie a diferença em uma cópia antes de repetir a implantação. Não use `ddl-auto=update` para contornar uma divergência. Para evoluir o esquema, adicione outra migração numerada no serviço responsável e atualize a verificação de estrutura para a nova versão. Preserve os arquivos já aplicados.
+
+Para reproduzir o ensaio local, use um clone com o commit `d966de4` disponível, Docker Desktop com contêineres Linux, Git e Node. Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [ensaio](infra/tests/migrations.mjs) compila os serviços anteriores via `git archive`, usa bases descartáveis e testa as duas ordens de inicialização, reinício, atualização, retorno à versão anterior e rejeição de esquemas alterados. As portas 18080 e 18090 precisam estar livres. Execute separadamente de `npm test`.
+
 ### Frontend
 
 Use Node 20.19+ e npm na pasta `Front-end`.
