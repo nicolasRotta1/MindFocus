@@ -4,7 +4,7 @@
 - Nicolas Rotta (Front-end, Back-end, Mensageria e Docker)
 
 ## Descrição do Sistema
-O MindFocus é um aplicativo web para gerenciamento de hábitos diários, projetado para ajudar usuários a construir rotinas consistentes e produtivas. Ele permite criar, rastrear e concluir hábitos, com recursos como streaks (sequências de dias consecutivos). O sistema resolve o problema de falta de motivação e organização em rotinas pessoais, oferecendo notificações para lembretes .
+O MindFocus permite criar e acompanhar hábitos, registrar progresso diário, consultar sequências e receber notificações internas sobre alterações nos hábitos.
 
 **Público Alvo**: Pessoas interessadas em desenvolvimento pessoal, produtividade e bem-estar, como profissionais ocupados, estudantes ou qualquer um buscando hábitos saudáveis (ex: exercícios, leitura, hidratação).
 
@@ -62,11 +62,13 @@ Cada serviço usa Flyway na inicialização e o Hibernate valida o resultado com
 | [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `habitos`, `habitos_concluidos` |
 | [Notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_notification_history` | `notificacoes` |
 
-O início na versão 0 permite aplicar a V1 mesmo quando o outro serviço já criou tabelas. A V1 cria apenas tabelas ausentes. Antes de migrar, cada serviço aceita seu conjunto vazio sem histórico ou compara o conjunto inteiro com o DDL de referência do commit `d966de4`. A verificação de `SHOW CREATE TABLE` é estrita, inclusive para nomes de índices, ordem de colunas e collation. Diferenças podem interromper a inicialização mesmo em esquemas funcionalmente semelhantes.
+**Antes de iniciar os serviços, confira o banco de destino.** A linha de base 0 permite aplicar a V1 quando o outro serviço já criou tabelas. Em `ce155cb`, os serviços também criam tabelas em bancos contendo apenas tabelas desconhecidas. Para validações, use o [ambiente descartável](infra/compose.test.yml) pelos comandos de teste acima.
 
-Antes de atualizar uma base existente, faça backup e ensaie a restauração numa cópia. Se a validação falhar, compare a tabela indicada com a V1. Preserve o histórico e reconcilie a diferença em uma cópia antes de repetir a implantação. Não use `ddl-auto=update` para contornar uma divergência. Para evoluir o esquema, adicione outra migração numerada no serviço responsável e atualize a verificação de estrutura para a nova versão. Preserve os arquivos já aplicados.
+Na inicialização, cada serviço aceita seu conjunto vazio sem histórico ou compara as tabelas próprias com o DDL de `d966de4`. A comparação textual de `SHOW CREATE TABLE` inclui nomes de índices, ordem de colunas e collation. A revisão da [etapa 3A.1](PLAN.md) demonstrou que uma V2 aditiva pode ser aplicada e em seguida impedir o reinício porque essa comparação continua exigindo a V1.
 
-Para reproduzir o ensaio local, use um clone com o commit `d966de4` disponível, Docker Desktop com contêineres Linux, Git e Node. Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [ensaio](infra/tests/migrations.mjs) compila os serviços anteriores via `git archive`, usa bases descartáveis e testa as duas ordens de inicialização, reinício, atualização, retorno à versão anterior e rejeição de esquemas alterados. As portas 18080 e 18090 precisam estar livres. Execute separadamente de `npm test`.
+Antes de atualizar uma base existente, faça backup e ensaie a restauração numa cópia. Se a validação falhar, compare a tabela indicada com a V1. Preserve o histórico e reconcilie a diferença em uma cópia antes de repetir a implantação. Não use `ddl-auto=update` para contornar uma divergência. Antes de publicar uma expansão, valide a estrutura por versão, o reinício e a compatibilidade com a versão anterior. Preserve os arquivos de migração já aplicados.
+
+O teste automatizado atual cobre a V1. A simulação de V2 descrita no plano foi um ensaio separado. Para reproduzir o teste de V1, use um clone com o commit `d966de4` disponível, Docker Desktop com contêineres Linux, Git e Node. Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [ensaio](infra/tests/migrations.mjs) compila os serviços anteriores via `git archive`, usa bases descartáveis e testa as duas ordens de inicialização, reinício, atualização, retorno à versão anterior e rejeição de esquemas alterados. As portas 18080 e 18090 precisam estar livres. Execute separadamente de `npm test`.
 
 ### Frontend
 
@@ -84,231 +86,35 @@ O [registro do ESLint](Front-end/eslint-suppressions.json) limita as ocorrência
 
 O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Executa a suíte padrão de cada serviço duas vezes no Windows e no Linux, com JDK 17. Os jobs Linux também executam os testes de integração e os fluxos completos com Docker. O frontend passa por instalação, lint e build.
 
-## Como Rodar o Back-end
-O back-end consiste em dois serviços: `habito-service` (gerenciamento de hábitos) e `notification-service` (notificações).
+## Execução com Docker Compose
 
-### Pré-requisitos
-- Java 17+ (JDK).
-- Maven 3.8+.
-- MySQL rodando localmente (crie banco `mindfocus`).
-- RabbitMQ rodando (use Docker ou instale localmente).
+O [Compose de desenvolvimento](infra/docker-compose.yml) utiliza volumes persistentes. Confira a configuração local e leia as [orientações de migração](#migrações-mysql) antes de iniciá-lo. Se alterar `MYSQL_DATABASE`, ajuste também o banco em `SPRING_DATASOURCE_URL`. Os dois serviços usam a mesma URL, cujo padrão aponta para `mindfocus`.
 
-### Passos
-1. Clone o repositório: `git clone <repo-url>`.
-2. Vá para cada pasta de serviço:
-   - Para `habito-service`:
-     ```
-     cd Back-end/habito-service
-     mvn clean install
-     mvn spring-boot:run
-     ```
-   - Para `notification-service`:
-     ```
-     cd Back-end/notification-service
-     mvn clean install
-     mvn spring-boot:run
-     ```
-3. Configure `application.properties` com credenciais de banco, RabbitMQ e email.
-4. Acesse: `habito-service` em http://localhost:8080, `notification-service` em http://localhost:8090.
+Na raiz do repositório, valide o arquivo e inicie a aplicação.
 
-## Como Rodar o Front-end
-O front-end é um app React.
-
-### Pré-requisitos
-- Node.js 18+ e npm/yarn.
-
-### Passos
-1. Vá para a pasta: `cd Front-end`.
-2. Instale dependências: `npm install`.
-3. Rode o dev server: `npm run dev`).
-4. Acesse em http://localhost:5173.
-5. Configure o Axios para apontar para o back-end (ex: baseURL = 'http://localhost:8080').
-
-## Execução com Docker / Docker Compose
-Para subir o sistema completo de forma integrada, use Docker Compose. Isso inclui banco, RabbitMQ, back-end e front-end.
-
-### Passo 1: acesse a pasta infra usando o comando
-```
-cd infra
-```
-### Passo 2: De build e suba os containers com o comando:
-```
-docker compose up -d --build
-```
-Isso irá subir:
-- PostgreSQL (banco)
-- RabbitMQ (mensageria)
-- Habito-service (Spring Boot)
-- Notification-service (Spring Boot)
-- Frontend (React)
-
-### Portas Utilizadas
-| Serviço             | Porta Interna | Porta Exposta | Acessível em                          |
-|---------------------|---------------|---------------|---------------------------------------|
-| PostgreSQL          | 5432          | 5432          | localhost:5432                        |
-| RabbitMQ            | 5672 / 15672  | 5672 / 15672  | http://localhost:15672 (UI)           |
-| Habito-service      | 8080          | 8080          | http://localhost:8080                 |
-| Notification-service| 8090          | 8090          | http://localhost:8090                 |
-| Front-end           | 5173          | 5173          | http://localhost:5173                 |
-
-### docker-compose.yml
-```yaml
-version: "3.9"
-services:
-  # ============================================
-  # Database - PostgreSQL (ajustado para consistência; use MySQL se preferir)
-  # ============================================
-  postgres:
-    image: postgres:16-alpine
-    container_name: mindfocus-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-admin}
-      POSTGRES_DB: ${POSTGRES_DB:-mindfocus}
-      POSTGRES_USER: ${POSTGRES_USER:-mindfocus_user}
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    networks:
-      - mindfocus-network
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mindfocus_user -d mindfocus"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  # ============================================
-  # Message Broker - RabbitMQ
-  # ============================================
-  rabbitmq:
-    image: rabbitmq:3-management-alpine
-    container_name: mindfocus-rabbitmq
-    restart: unless-stopped
-    environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
-    ports:
-      - "5672:5672" # AMQP port
-      - "15672:15672" # Management UI
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    networks:
-      - mindfocus-network
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-
-  # ============================================
-  # Backend - Habito Service
-  # ============================================
-  habito-service:
-    build:
-      context: ./Back-end/habito-service
-      dockerfile: Dockerfile
-    container_name: mindfocus-habito-service
-    restart: unless-stopped
-    environment:
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://postgres:5432/mindfocus}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-mindfocus_user}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-admin}
-      SPRING_RABBITMQ_HOST: ${SPRING_RABBITMQ_HOST:-rabbitmq}
-      SPRING_RABBITMQ_PORT: ${SPRING_RABBITMQ_PORT:-5672}
-      SPRING_RABBITMQ_USERNAME: ${SPRING_RABBITMQ_USERNAME:-guest}
-      SPRING_RABBITMQ_PASSWORD: ${SPRING_RABBITMQ_PASSWORD:-guest}
-      JWT_SECRET: ${JWT_SECRET:-nicolocoloco}
-      JWT_ISSUER: ${JWT_ISSUER:-mindfocus-backend}
-      JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
-    ports:
-      - "8080:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
-    networks:
-      - mindfocus-network
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-
-  # ============================================
-  # Backend - Notification Service
-  # ============================================
-  notification-service:
-    build:
-      context: ./Back-end/notification-service
-      dockerfile: Dockerfile
-    container_name: mindfocus-notification-service
-    restart: unless-stopped
-    environment:
-      SPRING_RABBITMQ_HOST: ${SPRING_RABBITMQ_HOST:-rabbitmq}
-      SPRING_RABBITMQ_PORT: ${SPRING_RABBITMQ_PORT:-5672}
-      SPRING_RABBITMQ_USERNAME: ${SPRING_RABBITMQ_USERNAME:-guest}
-      SPRING_RABBITMQ_PASSWORD: ${SPRING_RABBITMQ_PASSWORD:-guest}
-      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-smtp.gmail.com}
-      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
-      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
-      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
-    ports:
-      - "8090:8090"
-    depends_on:
-      rabbitmq:
-        condition: service_healthy
-    networks:
-      - mindfocus-network
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8090/actuator/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 60s
-
-  # ============================================
-  # Frontend - React
-  # ============================================
-  frontend:
-    build:
-      context: ./Front-end
-      dockerfile: Dockerfile
-    container_name: mindfocus-frontend
-    restart: unless-stopped
-    ports:
-      - "5173:80"
-    networks:
-      - mindfocus-network
-    healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
-# ============================================
-# Networks
-# ============================================
-networks:
-  mindfocus-network:
-    driver: bridge
-
-# ============================================
-# Volumes
-# ============================================
-volumes:
-  postgres_data:
-    driver: local
-  rabbitmq_data:
-    driver: local
+```sh
+docker compose -f infra/docker-compose.yml config --quiet
+docker compose -f infra/docker-compose.yml up -d --build
 ```
 
-## Explicação Simples da Mensageria
-A mensageria é usada para comunicação assíncrona entre serviços via RabbitMQ.
+| Serviço | Porta no contêiner | Acesso local padrão |
+| --- | --- | --- |
+| MySQL 8.0 | 3306 | Apenas na rede do Compose |
+| RabbitMQ | 5672 e 15672 | AMQP em 5672 e [painel](http://localhost:15672) |
+| Hábitos | 8080 | [API de hábitos](http://localhost:8080) |
+| Notificações | 8090 | [API de notificações](http://localhost:8090) |
+| Frontend | 80 | [Aplicação](http://localhost:5173) |
 
-- **Quem Produz**: O `habito-service` produz eventos (ex: "hábito criado", "hábito concluído") e envia para filas no RabbitMQ.
-- **Quem Consome**: O `notification-service` consome esses eventos das filas e envia notificações (ex: email ou push) para o usuário.
+Para parar a pilha preservando os volumes, execute `docker compose -f infra/docker-compose.yml down`.
+
+## Desenvolvimento fora dos contêineres
+
+Use JDK 17 ou 21, MySQL 8.0 e RabbitMQ. Crie o banco de desenvolvimento e configure as conexões **antes** de iniciar os serviços. Confira `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` e as variáveis `SPRING_RABBITMQ_*` de cada serviço. Mantenha valores pessoais fora do Git.
+
+Em terminais separados, entre em `Back-end/habito-service` e `Back-end/notification-service`. Em cada pasta, execute `.\mvnw.cmd spring-boot:run` no Windows ou `./mvnw spring-boot:run` no Linux.
+
+Em `Front-end`, use Node 20.19+ e execute `npm ci` e `npm run dev`. Consulte a [configuração das duas APIs no Vite](Front-end/README.md#configuração-de-ambiente).
+
+## Mensageria
+
+O serviço de hábitos publica eventos de criação, edição e exclusão. O serviço de notificações consome os eventos pelo RabbitMQ e grava notificações internas. A conclusão diária ainda não publica evento. Consulte a [revisão das filas e da recuperação](PLAN.md) para as limitações de entrega.
