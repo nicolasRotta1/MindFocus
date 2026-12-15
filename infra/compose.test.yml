@@ -1,7 +1,7 @@
 x-backend: &backend
   command: ["--spring.profiles.active=${TEST_PROFILE:-docker}"]
   environment:
-    SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/${TEST_DATABASE:-mindfocus_test}?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/mindfocus_test?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
     SPRING_DATASOURCE_USERNAME: focus_test
     SPRING_DATASOURCE_PASSWORD: ${TEST_SECRET:?}
     SPRING_RABBITMQ_HOST: rabbitmq
@@ -11,7 +11,6 @@ x-backend: &backend
     SPRING_RABBITMQ_VIRTUALHOST: /
     SPRING_RABBITMQ_SSL_ENABLED: "false"
     SPRING_JPA_SHOW_SQL: "false"
-    JAVA_TOOL_OPTIONS: ${TEST_JVM_OPTIONS:-}
     JWT_SECRET: ${TEST_SECRET:?}
     JWT_ISSUER: mindfocus-test
   depends_on:
@@ -59,17 +58,6 @@ services:
     <<: *backend
     build: ../Back-end/notification-service
     ports: ["127.0.0.1:${TEST_NOTIFICATION_PORT:-18090}:8090"]
-
-  legacy-habito:
-    ports: ["127.0.0.1::8080"]
-    <<: *backend
-    profiles: [legacy]
-    image: ${COMPOSE_PROJECT_NAME}-legacy-habito-service:d966de4
-
-  legacy-notification:
-    <<: *backend
-    profiles: [legacy]
-    image: ${COMPOSE_PROJECT_NAME}-legacy-notification-service:d966de4
 
   frontend:
     healthcheck:

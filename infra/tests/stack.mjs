@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import mysql from 'mysql2/promise'
 
 const profile = process.argv.includes('--local') ? 'default' : 'docker'
-export const project = 'mindfocus-test-' + randomBytes(6).toString('hex')
+const project = 'mindfocus-test-' + randomBytes(6).toString('hex')
 const secret = randomBytes(32).toString('hex')
 
 export function compose(...args) {
@@ -52,7 +52,6 @@ export async function withStack(run, services = []) {
       user: 'root',
       password: secret,
       database: 'performance_schema',
-      dateStrings: true,
     })
     const frontend = services.length ? null : 'http://' + compose('port', 'frontend', '80')
     await run(frontend, database)
@@ -60,7 +59,7 @@ export async function withStack(run, services = []) {
     try {
       await database?.end()
     } finally {
-      compose('--profile', 'legacy', 'down', '--volumes', '--rmi', 'local')
+      compose('down', '--volumes', '--rmi', 'local')
     }
   }
 }

@@ -62,15 +62,22 @@ Cada serviço usa Flyway na inicialização e o Hibernate valida o resultado com
 | [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `habitos`, `habitos_concluidos` |
 | [Notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_notification_history` | `notificacoes` |
 
-**Confira o banco de destino antes da implantação.** Os serviços usam um bloqueio MySQL por banco durante a validação e a migração. Aceitam um banco vazio, tabelas reconhecidas do outro serviço ou o legado de `d966de4`. Um conjunto parcial de tabelas de um serviço ou uma tabela desconhecida interrompe a inicialização antes da criação do histórico. A linha de base 0 permite aplicar a V1 em um banco reconhecido já ocupado.
+Use um banco exclusivo do MindFocus. A linha de base 0 permite que cada serviço aplique sua V1 mesmo quando o outro já criou tabelas. O Flyway verifica as migrações aplicadas e executa as pendentes. O Hibernate confere o mapeamento das entidades. A aplicação não verifica se existem tabelas de outros projetos nesse banco.
 
-O Flyway valida o histórico e os checksums de cada serviço. Antes e depois da migração, a aplicação compara os metadados do MySQL com o contrato da versão instalada. As duas cópias de `db/schema/V1.txt` descrevem as quatro tabelas originais. Com versões diferentes, cada serviço exige o contrato exato de suas tabelas e verifica se o outro preservou a estrutura da V1 e tem histórico sem falhas.
+Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V2__adicionar_meta_diaria.sql`. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
 
-**Para expandir o esquema**, mantenha os arquivos aplicados intactos. Gere o contrato `db/schema/V<versão>.txt` a partir do resultado de `db/schema/metadata.sql` em uma cópia de teste migrada. Una as duas colunas com um espaço por linha, sem espaços finais. Revise a diferença. Publique primeiro uma versão compatível com as duas estruturas, com o novo contrato. Ensaie o avanço, o retorno ao binário compatível e dois reinícios antes de implantar a migração. A versão `ce155cb` exige a estrutura V1 e falha ao reiniciar sobre a expansão de teste.
+Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/tests/migrations.mjs) cria um MySQL descartável, inicia os dois serviços, verifica as tabelas e confere se os históricos permanecem iguais após o reinício. Execute separadamente de `npm test`, pois as suítes usam as mesmas portas. Para trocar as portas, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.
 
-**Para recuperar uma migração interrompida**, suspenda as gravações e preserve o banco afetado, os logs e os dois históricos. Uma operação DDL pode ter sido efetivada antes da falha. Restaure o backup anterior em outro banco isolado, compare os dados e os históricos com os registros do backup e reconcilie gravações posteriores. Valide os dois serviços na versão compatível e ensaie a migração corrigida na cópia antes de retomar as gravações. Evite apagar o histórico, executar reparos automáticos ou ativar `ddl-auto=update`.
+#### Recriar a demonstração do zero
 
-**Para reproduzir**, use um clone com o commit `d966de4`, Docker com contêineres Linux, Git e Node. Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [ensaio](infra/tests/migrations.mjs) usa `git archive` para compilar os serviços antigos. A V2 só existe nos contêineres descartáveis. Para repetir uma parte, acrescente `-- fresh`, `-- legacy` ou `-- recovery`. Por padrão, as suítes usam 18080 e 18090. Execute em sequência ou reserve portas distintas com `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.
+Os dados acadêmicos são fictícios. Se quiser recomeçar ou se o banco local ficar incompatível após mudanças no esquema, execute na raiz do repositório. **O primeiro comando remove os volumes de MySQL e RabbitMQ deste Compose, inclusive contas, hábitos e mensagens.** Para apenas parar a aplicação, omita `--volumes`.
+
+```sh
+docker compose -f infra/docker-compose.yml down --volumes
+docker compose -f infra/docker-compose.yml up -d --build --wait
+```
+
+O Flyway recria as tabelas na inicialização. Cadastre uma nova conta para usar a aplicação. Se o navegador ainda tiver uma sessão antiga, saia e faça login novamente.
 
 ### Frontend
 
@@ -86,7 +93,7 @@ O [registro do ESLint](Front-end/eslint-suppressions.json) limita as ocorrência
 
 ### Integração contínua
 
-O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Executa a suíte padrão de cada serviço duas vezes no Windows e no Linux, com JDK 17. Os jobs Linux também executam os testes de integração e os fluxos completos com Docker. O frontend passa por instalação, lint e build.
+Enquanto a validação remota está em pausa, usamos testes locais e `[skip ci]` nos commits. O [workflow de CI](.github/workflows/ci.yml) continua configurado para verificar pushes e pull requests com mudanças além de Markdown. Executa a suíte padrão de cada serviço duas vezes no Windows e no Linux, com JDK 17. Os jobs Linux também executam os testes de integração e os fluxos completos com Docker. O frontend passa por instalação, lint e build.
 
 ## Execução com Docker Compose
 
