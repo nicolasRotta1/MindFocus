@@ -68,6 +68,15 @@ public class GlobalExceptionHandler {
                 HttpStatus.BAD_REQUEST.getReasonPhrase(), "Dados inválidos.", errors));
     }
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> precondition(org.springframework.web.server.ResponseStatusException ex) {
+        return switch (ex.getStatusCode().value()) {
+            case 412 -> error(HttpStatus.PRECONDITION_FAILED, "O perfil mudou. Recarregue os dados antes de salvar.");
+            case 428 -> error(HttpStatus.PRECONDITION_REQUIRED, "Consulte a versão atual do perfil antes de editar.");
+            default -> unexpected(ex);
+        };
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> unexpected(Exception ex) {
         if (ex instanceof org.springframework.web.ErrorResponse webError

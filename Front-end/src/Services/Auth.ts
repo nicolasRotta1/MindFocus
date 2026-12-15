@@ -2,6 +2,7 @@ import api, { API_ENDPOINTS } from '../config/api';
 import { clearToken, getToken, setToken } from './session';
 
 export interface ProfileData {
+  revision: string;
   nome: string;
   email?: string;
   telefone?: string;
@@ -47,16 +48,21 @@ export async function logout() {
   }
 }
 
-export async function fetchCurrentUser(signal: AbortSignal) {
-  const { data } = await api.get<ProfileData>(API_ENDPOINTS.USUARIO.ATUAL, { signal, timeout: 15000 });
-  if (!data?.nome) throw new Error('Resposta de perfil inválida.');
-  return data;
+function profile(data: Omit<ProfileData, 'revision'>, revision: unknown): ProfileData {
+  if (!data?.nome || typeof revision !== 'string') throw new Error('Resposta de perfil inválida.');
+  return { ...data, revision };
 }
 
-export async function updateCurrentUser(payload: ProfileUpdate) {
-  const { data } = await api.put<ProfileData>(API_ENDPOINTS.USUARIO.ATUAL, payload);
-  if (!data?.nome) throw new Error('Resposta de perfil inválida.');
-  return data;
+export async function fetchCurrentUser(signal?: AbortSignal) {
+  const { data, headers } = await api.get<Omit<ProfileData, 'revision'>>(API_ENDPOINTS.USUARIO.ATUAL,
+    { signal, timeout: 15000 });
+  return profile(data, headers.etag);
+}
+
+export async function updateCurrentUser(payload: ProfileUpdate, revision: string) {
+  const { data, headers } = await api.put<Omit<ProfileData, 'revision'>>(API_ENDPOINTS.USUARIO.ATUAL,
+    payload, { headers: { 'If-Match': revision } });
+  return profile(data, headers.etag);
 }
 
 export async function deleteCurrentUser() {

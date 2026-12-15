@@ -1,45 +1,22 @@
 package com.example.habito_service.dto;
 
 import com.example.habito_service.models.Usuario;
+import org.springframework.util.DigestUtils;
 
-import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 
-public class UsuarioResponse {
-    private String nome;
-    private String email;
-    private String telefone;
-
+public record UsuarioResponse(String nome, String email, String telefone) {
     public static UsuarioResponse fromEntity(Usuario usuario) {
-        UsuarioResponse dto = new UsuarioResponse();
-        dto.nome = usuario.getNome();
-        dto.email = usuario.getEmail();
-        dto.telefone = usuario.getTelefone();
-        return dto;
+        return new UsuarioResponse(usuario.getNome(), usuario.getEmail(), usuario.getTelefone());
     }
 
-    // Getters e Setters
-
-    public String getNome() {
-        return nome;
+    // Identifica apenas a representação editável, sem expor uma nova coluna na API.
+    public String etag() {
+        String value = nome.length() + ":" + nome + field(email) + field(telefone);
+        return "\"" + DigestUtils.md5DigestAsHex(value.getBytes(StandardCharsets.UTF_8)) + "\"";
     }
 
-    public void setNome(String nome) {
-        this.nome = nome;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public String getTelefone() {
-        return telefone;
-    }
-
-    public void setTelefone(String telefone) {
-        this.telefone = telefone;
+    private String field(String value) {
+        return value == null ? "-1:" : value.length() + ":" + value;
     }
 }

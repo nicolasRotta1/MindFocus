@@ -5,6 +5,7 @@ import com.example.habito_service.dto.UsuarioResponse;
 import com.example.habito_service.services.UsuarioService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -20,8 +21,12 @@ public class UsuarioController {
     }
 
     @GetMapping("/atual")
-    public UsuarioResponse getUsuarioLogado() {
-        return UsuarioResponse.fromEntity(usuarioService.buscarUsuarioLogado());
+    public ResponseEntity<UsuarioResponse> getUsuarioLogado() {
+        return perfil(UsuarioResponse.fromEntity(usuarioService.buscarUsuarioLogado()));
+    }
+
+    private ResponseEntity<UsuarioResponse> perfil(UsuarioResponse perfil) {
+        return ResponseEntity.ok().eTag(perfil.etag()).body(perfil);
     }
 
     @GetMapping("/{id}")
@@ -30,8 +35,10 @@ public class UsuarioController {
     }
 
     @PutMapping("/atual")
-    public UsuarioResponse atualizarUsuario(@Valid @RequestBody UsuarioAtualizacaoDTO dto) {
-        return UsuarioResponse.fromEntity(usuarioService.atualizarUsuarioLogado(dto));
+    public ResponseEntity<UsuarioResponse> atualizarUsuario(
+            @Valid @RequestBody UsuarioAtualizacaoDTO dto,
+            @RequestHeader(value = "If-Match", required = false) String revision) {
+        return perfil(UsuarioResponse.fromEntity(usuarioService.atualizarUsuarioLogado(dto, revision)));
     }
 
     @DeleteMapping("/atual")

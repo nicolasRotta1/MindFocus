@@ -5,12 +5,16 @@ import { chromium } from 'playwright'
 import { queueStatus, withStack } from './stack.mjs'
 import { measure } from './metrics.mjs'
 
+const habitPort = process.env.TEST_HABITO_PORT || 18080
+const notificationPort = process.env.TEST_NOTIFICATION_PORT || 18090
+const profileUrl = 'http://127.0.0.1:' + habitPort + '/api/usuarios/atual'
 const password = randomUUID()
 const email = 'browser@example.test'
 
-async function api(path, token, body, method = body ? 'POST' : 'GET', expected) {
-  const port = path.startsWith('/notifications') ? 18090 : 18080
+async function api(path, token, body, method = body ? 'POST' : 'GET', expected, revision) {
+  const port = path.startsWith('/notifications') ? notificationPort : habitPort
   const headers = { 'Content-Type': 'application/json' }
+  if (revision) headers['If-Match'] = revision
   if (token) headers.Authorization = 'Bearer ' + token
   const response = await fetch('http://127.0.0.1:' + port + '/api' + path, {
     method,
@@ -31,6 +35,17 @@ async function api(path, token, body, method = body ? 'POST' : 'GET', expected) 
   const content = await response.text()
   if (response.headers.get('content-type')?.includes('application/json')) return JSON.parse(content)
   return content
+}
+
+async function currentRevision(token) {
+  const response = await fetch(profileUrl, {
+    headers: { Authorization: 'Bearer ' + token },
+  })
+  assert.equal(response.status, 200)
+  const revision = response.headers.get('etag')
+  assert.ok(revision)
+  await response.body.cancel()
+  return revision
 }
 
 async function login(identifier) {
@@ -62,8 +77,24 @@ async function checkHttp() {
   await api(profile, token, { ...user, senha: password }, 'PUT', 400)
   assert.deepEqual(await api(profile, token), user)
   const both = { ...user, telefone: '+5511900000001' }
-  assert.deepEqual(await api(profile, token, both, 'PUT'), both)
-  assert.deepEqual(await api(profile, token, { ...user, telefone: ' ' }, 'PUT'), user)
+  await api(profile, token, both, 'PUT', 428)
+  const revision = await currentRevision(token)
+  assert.deepEqual(await api(profile, token, both, 'PUT', 200, revision), both)
+  await api(profile, token, user, 'PUT', 412, revision)
+  const updated = await currentRevision(token)
+  assert.deepEqual(await api(profile, token, { ...user, telefone: ' ' }, 'PUT', 200, updated), user)
+
+  // Duas gravações válidas com a mesma revisão devem ter um só vencedor.
+  const original = await currentRevision(token)
+  const results = await Promise.all(['Primeira', 'Segunda'].map(nome =>
+    fetch(profileUrl, {
+      method: 'PUT',
+      headers: { Authorization: 'Bearer ' + token, 'If-Match': original, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...user, nome }),
+    })))
+  assert.deepEqual(results.map(r => r.status).sort(), [200, 412])
+  for (const response of results) await response.body.cancel()
+  await api(profile, token, user, 'PUT', 200, await currentRevision(token))
   await api('/habitos', token, { nome: '' }, 'POST', 400)
   const habit = await createHabit(token, 'Leitura')
   assert.deepEqual(habit, {
@@ -162,7 +193,37 @@ async function assertSignedOut(page, frontend) {
   await page.waitForURL('**/login')
 }
 
+async function checkConcurrentEdit(page, frontend) {
+  const stale = await page.context().newPage()
+  try {
+    await stale.goto(frontend + '/profile')
+    await stale.getByRole('button', { name: 'Editar Perfil' }).click()
+    await stale.fill('#nome', 'Nome preservado')
+    await page.getByRole('button', { name: 'Perfil', exact: true }).click()
+    await page.getByRole('button', { name: 'Editar Perfil' }).click()
+    const phone = '+5511900000003'
+    await page.fill('#telefone', phone)
+    await page.getByRole('button', { name: 'Salvar Alterações' }).click()
+    await page.locator('.profile-success').waitFor()
+    await stale.getByRole('button', { name: 'Salvar Alterações' }).click()
+    await stale.getByRole('button', { name: 'Recarregar perfil' }).click()
+    await stale.locator('.profile-success').waitFor()
+    assert.equal(await stale.inputValue('#nome'), 'Nome preservado')
+    assert.equal(await stale.inputValue('#telefone'), phone)
+    await stale.getByRole('button', { name: 'Salvar Alterações' }).click()
+    await stale.getByRole('button', { name: 'Editar Perfil' }).waitFor()
+    await page.reload()
+    await page.getByText('Nome preservado', { exact: true }).waitFor()
+    await page.getByText(phone, { exact: true }).waitFor()
+    await page.getByRole('button', { name: 'Voltar' }).click()
+    console.log('Perfil: conflito em duas abas resolvido sem perder telefone nem rascunho')
+  } finally {
+    await stale.close()
+  }
+}
+
 async function checkSession(page, frontend) {
+  await checkConcurrentEdit(page, frontend)
   await editProfile(page, 'Perfil Desktop')
   const profile = '**/api/usuarios/atual'
   for (const failure of [route => route.abort(), route => route.fulfill({ status: 503 })]) {
@@ -212,7 +273,7 @@ async function checkDeletion(page, frontend, database, firstToken) {
   const token = await login(phone)
   const user = { nome: 'Perfil Celular', telefone: phone }
   assert.deepEqual(await api('/usuarios/atual', token), user)
-  await api('/usuarios/atual', token, { ...user, email }, 'PUT', 409)
+  await api('/usuarios/atual', token, { ...user, email }, 'PUT', 409, await currentRevision(token))
   assert.deepEqual(await api('/usuarios/atual', token), user)
   assert.deepEqual(await api('/habitos', token), [])
   assert.deepEqual(await api('/notifications', token), [])
@@ -286,7 +347,8 @@ await withStack(async (frontend, database) => {
   await checkNotification(token)
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
   try {
-    const page = await browser.newPage()
+    const context = await browser.newContext()
+    const page = await context.newPage()
     page.setDefaultTimeout(60000)
     page.on('response', response => {
       if (!response.ok()) console.log(response.status(), new URL(response.url()).pathname)

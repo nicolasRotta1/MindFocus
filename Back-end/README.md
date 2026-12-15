@@ -22,6 +22,8 @@ Nas rotas privadas, envie `Authorization: Bearer <token>`. O logout em `POST /ap
 
 `GET /api/usuarios/atual` retorna o perfil da sessão. `PUT /api/usuarios/atual` substitui nome e contatos. Envie o conjunto completo. Um contato omitido, vazio ou nulo é removido, desde que reste outro válido. Senha e outros campos desconhecidos geram HTTP 400. O PUT retorna o perfil salvo em JSON. Respostas omitem campos nulos.
 
+O GET e o PUT bem-sucedidos retornam o cabeçalho `ETag`. Envie o valor completo, inclusive as aspas, em `If-Match` no PUT. Requisições válidas sem essa condição recebem HTTP 428. Se os dados mudaram, a API retorna HTTP 412 e mantém o perfil atual. Recarregue, confira as alterações e envie a nova revisão. A comparação e a atualização ocorrem sob bloqueio da linha na mesma transação.
+
 ```json
 { "nome": "Teste API", "email": "api@example.test", "telefone": "+5511900000001" }
 ```

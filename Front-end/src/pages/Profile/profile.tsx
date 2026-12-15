@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Mail, Phone, User, Trash2 } from 'lucide-react';
-import { updateCurrentUser, deleteCurrentUser } from '../../Services/Auth';
+import { isAxiosError } from 'axios';
+import { fetchCurrentUser, updateCurrentUser, deleteCurrentUser } from '../../Services/Auth';
 import { errorMessage } from '../../config/api';
 import { useProfile } from '../../routes/useProfile';
 import './profile.css';
@@ -16,9 +17,32 @@ export default function Profile() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  const [conflict, setConflict] = useState(false);
   const [formData, setFormData] = useState({ nome: '', email: '', telefone: '' });
 
+  const reloadProfile = async () => {
+    setIsSaving(true);
+    try {
+      const latest = await fetchCurrentUser();
+      // Preserve o rascunho e atualize somente os campos não editados.
+      setFormData(draft => ({
+        nome: draft.nome === usuario.nome ? latest.nome : draft.nome,
+        email: draft.email === (usuario.email ?? '') ? latest.email ?? '' : draft.email,
+        telefone: draft.telefone === (usuario.telefone ?? '') ? latest.telefone ?? '' : draft.telefone,
+      }));
+      setUsuario(latest);
+      setError('');
+      setConflict(false);
+      setSuccess('Dados recarregados. Confira suas alterações antes de salvar.');
+    } catch (err) {
+      setError(errorMessage(err, 'Erro ao recarregar o perfil.'));
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
   const startEditing = () => {
+    setConflict(false);
     setError('');
     setSuccess('');
     setFormData({ nome: usuario.nome, email: usuario.email ?? '', telefone: usuario.telefone ?? '' });
@@ -35,6 +59,7 @@ export default function Profile() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (conflict || isSaving) return;
     setError('');
     setSuccess('');
 
@@ -47,10 +72,11 @@ export default function Profile() {
 
     setIsSaving(true);
     try {
-      setUsuario(await updateCurrentUser({ nome: formData.nome.trim(), email, telefone }));
+      setUsuario(await updateCurrentUser({ nome: formData.nome.trim(), email, telefone }, usuario.revision));
       setSuccess('Dados atualizados com sucesso!');
       setIsEditing(false);
     } catch (err) {
+      setConflict(isAxiosError(err) && err.response?.status === 412);
       setError(errorMessage(err, 'Erro ao atualizar dados. Tente novamente.'));
     } finally {
       setIsSaving(false);
@@ -188,6 +214,10 @@ export default function Profile() {
 
                 <small>Informe pelo menos um contato. Use de 10 a 15 dígitos no telefone, com + opcional.</small>
 
+                {conflict && (
+                  <button type="button" className="profile-btn profile-btn-outline"
+                    onClick={reloadProfile} disabled={isSaving}>Recarregar perfil</button>
+                )}
                 <div className="profile-form-actions">
                   <button
                     type="button"
@@ -204,7 +234,7 @@ export default function Profile() {
                   <button
                     type="submit"
                     className="profile-btn profile-btn-primary"
-                    disabled={isSaving}
+                    disabled={isSaving || conflict}
                   >
                     {isSaving ? 'Salvando...' : 'Salvar Alterações'}
                   </button>

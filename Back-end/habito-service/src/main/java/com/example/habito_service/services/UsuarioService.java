@@ -4,7 +4,12 @@ import com.example.habito_service.Exception.TokenNotFoundException;
 import com.example.habito_service.dto.UsuarioAtualizacaoDTO;
 import com.example.habito_service.models.Usuario;
 import com.example.habito_service.repositories.UsuarioRepository;
+import com.example.habito_service.dto.UsuarioResponse;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityNotFoundException;
+import jakarta.persistence.LockModeType;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +20,10 @@ import java.util.UUID;
 public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
 
-    public UsuarioService(UsuarioRepository usuarioRepository) {
+    private final EntityManager entityManager;
+
+    public UsuarioService(UsuarioRepository usuarioRepository, EntityManager entityManager) {
+        this.entityManager = entityManager;
         this.usuarioRepository = usuarioRepository;
     }
 
@@ -37,8 +45,16 @@ public class UsuarioService {
     }
 
     @Transactional
-    public Usuario atualizarUsuarioLogado(UsuarioAtualizacaoDTO dto) {
+    public Usuario atualizarUsuarioLogado(UsuarioAtualizacaoDTO dto, String revision) {
+        if (revision == null || revision.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED);
+        }
         Usuario usuario = buscarUsuarioLogado();
+        // O filtro já pode ter carregado a entidade. Releia sob lock até o commit.
+        entityManager.refresh(usuario, LockModeType.PESSIMISTIC_WRITE);
+        if (!UsuarioResponse.fromEntity(usuario).etag().equals(revision)) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED);
+        }
         usuario.setNome(dto.getNome());
         usuario.setEmail(dto.getEmail());
         usuario.setTelefone(dto.getTelefone());

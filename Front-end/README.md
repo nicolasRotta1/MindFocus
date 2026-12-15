@@ -51,6 +51,8 @@ VITE_NOTIFICATION_BASE_URL=http://localhost:8090
 
 O login usa e-mail ou telefone. A sessão mantém o JWT em `localStorage`. As rotas privadas compartilham o perfil obtido na entrada e atualizam o nome após salvar. O formulário aceita um ou ambos os contatos. A troca de senha fica fora desse fluxo.
 
+O cliente guarda o `ETag` recebido da API e envia a revisão em `If-Match` ao salvar. Se outra aba gravar primeiro, o formulário preserva o rascunho. Use **Recarregar perfil** para buscar os dados atuais. Os campos editados localmente mantêm seus valores. Confira o formulário antes de salvar de novo, sobretudo se as duas abas alteraram o mesmo campo.
+
 Ao receber 401 da API de hábitos em uma chamada autenticada da sessão atual, o cliente volta ao login. Se a consulta inicial falhar por indisponibilidade ou interrupção da rede, use **Tentar novamente**. As notificações podem ficar indisponíveis sem bloquear hábitos.
 
 **Sair** remove o token local mesmo sem conexão. Nesse caso, a API pode não receber a revogação. A exclusão da conta só encerra a sessão após confirmação da API. Veja os [contratos e dados removidos](../Back-end/README.md#perfil) e os [testes no navegador](../README.md#executar-as-verificações).
