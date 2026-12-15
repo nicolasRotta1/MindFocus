@@ -6,11 +6,9 @@ import {
   deleteHabit,
   getDashboardUsuario,
   getDashboardHistory,
-  getHabitStats,
-  isHabitCompletedToday,
 } from '../../Services/HabitsService';
 import { errorMessage } from '../../config/api';
-import type { DashboardUsuario, HabitStats, HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
+import type { DashboardUsuario, HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
 import { useCallback, useEffect, useState } from 'react';
 import Sidebar from '../../components/SideBar/sidebar';
 import StatsCards from '../../components/StatCard/statcard';
@@ -24,9 +22,9 @@ import HabitoFilter from '../../components/HabitoFilter/habitofilter';
 
 export default function Dashboard() {
   const [habits, setHabits] = useState<HabitResponse[]>([]);
-  const [habitsStats, setHabitsStats] = useState<Record<string, HabitStats | null>>({});
   const [dashboard, setDashboard] = useState<DashboardUsuario | null>(null);
-  const [completedToday, setCompletedToday] = useState<Record<string, boolean>>({});
+  const [saving, setSaving] = useState(false);
+  const [progressError, setProgressError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<HabitResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -78,26 +76,6 @@ export default function Dashboard() {
         setDashboard(dash);
       }
 
-      // 3 - para cada hábito pega stats individuais e se foi concluído hoje
-      const statsObj: Record<string, HabitStats | null> = {};
-      const doneObj: Record<string, boolean> = {};
-
-      await Promise.all(data.map(async (habit) => {
-        try {
-          statsObj[habit.id] = await getHabitStats(habit.id);
-        } catch {
-          statsObj[habit.id] = null;
-        }
-        try {
-          doneObj[habit.id] = await isHabitCompletedToday(habit.id);
-        } catch {
-          doneObj[habit.id] = false;
-        }
-      }));
-
-      setHabitsStats(statsObj);
-      setCompletedToday(doneObj);
-
     } catch {
       console.warn('Não foi possível carregar o dashboard.');
     } finally {
@@ -107,26 +85,25 @@ export default function Dashboard() {
 
   useEffect(() => { void load(); }, [load]);
 
-  const handleConclude = async (id: number | string, valor?: number) => {
+  const saveProgress = async (save: () => Promise<unknown>) => {
+    if (saving) return;
+    setSaving(true);
+    setProgressError('');
     try {
-      await concludeHabit(id, valor);
-      // Recarrega após sucesso
-      await load();
+      await save();
     } catch (err) {
+      setProgressError(errorMessage(err, 'Erro ao registrar progresso.'));
+    } finally {
       await load();
-      alert(errorMessage(err, 'Erro ao concluir hábito.'));
+      setSaving(false);
     }
   };
 
-  const handleUnconclude = async (id: number | string) => {
-    try {
-      await unconcludeHabit(id);
-      await load();
-    } catch (err) {
-      await load();
-      alert(errorMessage(err, 'Erro ao desfazer conclusão.'));
-    }
-  };
+  const handleConclude = (id: number | string, valor?: number) =>
+    saveProgress(() => concludeHabit(id, valor));
+
+  const handleUnconclude = (id: number | string) =>
+    saveProgress(() => unconcludeHabit(id));
 
   const handleDelete = async (id: number | string) => {
     if (!confirm('Deseja realmente excluir este hábito?')) return;
@@ -147,13 +124,13 @@ export default function Dashboard() {
     <div className="mf-app-root">
       <Sidebar />
       <div className="mf-main-content">
-        <HeaderDashboard />
+        <HeaderDashboard streak={dashboard?.streakAtual} />
 
         <main className="mf-main-padded">
           <StatsCards
             ativos={dashboard?.totalHabitos ?? habits.length}
             concluidosNaSemana={dashboard?.concluidosSemana ?? 0}
-            streakDias={Math.max(...Object.values(habitsStats || {}).map(s => s?.streakAtual ?? 0), 0)}
+            streakDias={dashboard?.streakAtual ?? 0}
             consistencia={dashboard?.percentualHoje ?? 0}
           />
 
@@ -178,6 +155,7 @@ export default function Dashboard() {
                 <span className="mf-muted">{habits.length} hábitos</span>
               </div>
 
+              {progressError && <p role="alert">{progressError}</p>}
               {loading ? (
                 <p>Carregando...</p>
               ) : (
@@ -187,9 +165,7 @@ export default function Dashboard() {
                       <HabitCardQuantitativo
                         key={h.id}
                         {...h}
-                        streak={habitsStats[h.id]?.streakAtual ?? 0}
-                        totalConcluidos={habitsStats[h.id]?.totalConclusoes ?? 0}
-                        concluidoHoje={completedToday[h.id] ?? false}
+                        saving={saving}
                         onConclude={handleConclude}
                         onUnconclude={handleUnconclude}
                         onEdit={handleEdit}
@@ -199,9 +175,7 @@ export default function Dashboard() {
                       <HabitCard
                         key={h.id}
                         {...h}
-                        streak={habitsStats[h.id]?.streakAtual ?? 0}
-                        totalConcluidos={habitsStats[h.id]?.totalConclusoes ?? 0}
-                        concluidoHoje={completedToday[h.id] ?? false}
+                        saving={saving}
                         onConclude={handleConclude}
                         onUnconclude={handleUnconclude}
                         onEdit={handleEdit}

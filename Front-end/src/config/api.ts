@@ -17,13 +17,10 @@ export const API_ENDPOINTS = {
     BASE: `/api/habitos`,
     CONCLUDE: (id: number | string) => `/api/habitos/${id}/concluir`,
     UNCONCLUDE: (id: number | string) => `/api/habitos/${id}/desconcluir`,
-    STATS: (id: number | string) => `/api/habitos/${id}/stats`,
-    COMPLETED_TODAY: (id: number | string) => `/api/habitos/${id}/concluido-hoje`,
     HISTORY: (id: number | string, de: string, ate: string) =>
       `/api/habitos/${id}/historico?de=${de}&ate=${ate}`,
     HISTORY_PROGRESS: (id: number | string, de: string, ate: string) =>
       `/api/habitos/${id}/historico-progresso?de=${de}&ate=${ate}`,
-    PROGRESS: (id: number | string) => `/api/habitos/${id}/progresso`,
     DASHBOARD_USER: `/api/habitos/dashboard/usuario`,
     OVERVIEW: `/api/habitos/dashboard/overview`,
   },

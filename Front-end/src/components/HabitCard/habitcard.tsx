@@ -10,9 +10,7 @@ import './habitcard.css';
 import type { HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
 
 interface Props extends HabitResponse {
-  streak?: number;
-  totalConcluidos?: number;
-  concluidoHoje?: boolean;
+  saving: boolean;
   onConclude?: (id: number | string) => Promise<void>;
   onUnconclude?: (id: number | string) => Promise<void>;
   onEdit?: (habit: HabitResponse) => void;
@@ -69,8 +67,9 @@ export default function HabitCard(props: Props) {
     frequencia,
     status = 'PENDENTE',
     criadoEm,
-    streak = 0,
-    concluidoHoje = false,
+    streakAtual,
+    concluido,
+    saving,
     onConclude,
     onUnconclude,
     onEdit,
@@ -109,15 +108,16 @@ export default function HabitCard(props: Props) {
           </div>
 
           <div className="mf-habit-stats">
-            <small>Streak: {streak} dias</small>
-            <small>{concluidoHoje ? '✅ Concluído hoje' : '— Ainda não'}</small>
+            <small>Streak: {streakAtual} dias</small>
+            <small>{concluido ? '✅ Concluído hoje' : '— Ainda não'}</small>
           </div>
         </div>
       </div>
 
       <div className="mf-actions">
-        {concluidoHoje ? (
+        {concluido ? (
           <button
+            disabled={saving}
             className="mf-btn mf-btn-secondary"
             onClick={async () =>
               onUnconclude && (await onUnconclude(id))
@@ -128,6 +128,7 @@ export default function HabitCard(props: Props) {
           </button>
         ) : (
           <button
+            disabled={saving}
             className="mf-btn mf-btn-success"
             onClick={async () =>
               onConclude && (await onConclude(id))

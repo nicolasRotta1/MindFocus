@@ -2,14 +2,12 @@ import { Bell, Flame } from 'lucide-react';
 import './headerdashboard.css';
 import { useProfile } from '../../routes/useProfile';
 import { useEffect, useState } from 'react';
-import { getHabits, getHabitStats } from '../../Services/HabitsService';
 import { useNavigate } from 'react-router-dom';
 import NotificationsService, { type NotificacaoDTO } from '../../Services/NotificationsService';
 
-export default function HeaderDashboard() {
+export default function HeaderDashboard({ streak }: { streak?: number }) {
   const navigate = useNavigate();
   const { usuario: { nome: userName } } = useProfile();
-  const [streak, setStreak] = useState<number | null>(null);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
   const [notificacoes, setNotificacoes] = useState<NotificacaoDTO[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -18,14 +16,6 @@ export default function HeaderDashboard() {
 
   useEffect(() => {
     let mounted = true;
-    getHabits().then(async habits => {
-      if (!mounted) return;
-      const streaks = await Promise.all(habits.map(h =>
-        getHabitStats(h.id).then(stats => stats.streakAtual).catch(() => 0)
-      ));
-      if (mounted) setStreak(Math.max(0, ...streaks));
-    }).catch(() => { if (mounted) setStreak(null); });
-
     NotificationsService.getUnreadCount()
       .then(count => { if (mounted) setUnreadCount(count); })
       .catch(() => { if (mounted) setNotificationError(true); });

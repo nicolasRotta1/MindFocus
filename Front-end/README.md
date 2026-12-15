@@ -47,6 +47,12 @@ VITE_API_BASE_URL=http://localhost:8080
 VITE_NOTIFICATION_BASE_URL=http://localhost:8090
 ```
 
+# Progresso de hoje
+
+No cartão quantitativo, use **Registrar Progresso** e informe o total de hoje. **Corrigir progresso** substitui o total, inclusive depois de atingir a meta. **Desregistrar** remove o registro do dia. Em hábitos de sim ou não, use **Concluir** e **Desconcluir**.
+
+A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/README.md#registro-diário). Se a gravação falhar, o dashboard mostra o erro e tenta recarregar os dados salvos.
+
 # Autenticação
 
 O login usa e-mail ou telefone. A sessão mantém o JWT em `localStorage`. As rotas privadas compartilham o perfil obtido na entrada e atualizam o nome após salvar. O formulário aceita um ou ambos os contatos. A troca de senha fica fora desse fluxo.

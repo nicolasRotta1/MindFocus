@@ -1,5 +1,5 @@
 ﻿import api, { API_ENDPOINTS } from '../config/api';
-import type { HabitRequest, HabitResponse, HabitStats, DashboardUsuario, HabitType, HabitFrequency, HabitStatus } from '../Types';
+import type { HabitRequest, HabitResponse, DashboardUsuario, HabitType, HabitFrequency, HabitStatus } from '../Types';
 
 export interface ProgressHistoryItem {
   data: string;
@@ -46,6 +46,8 @@ export const deleteHabit = async (id: number | string): Promise<void> => {
 interface Completion {
   mensagem: string;
   conclusaoId: string;
+  progresso: number;
+  concluido: boolean;
   data: string;
   valor?: number;
   streakAtual: number;
@@ -59,13 +61,6 @@ interface UndoCompletion {
 
 export const concludeHabit = async (id: number | string, valor?: number): Promise<Completion> => {
   const { data } = await api.post<Completion>(API_ENDPOINTS.HABITO.CONCLUDE(id), null, { params: { valor } });
-  if (valor != null) {
-    try {
-      await updateProgress(id, valor);
-    } catch {
-      console.warn('Não foi possível atualizar o progresso.');
-    }
-  }
   return data;
 };
 
@@ -74,24 +69,9 @@ export const unconcludeHabit = async (id: number | string): Promise<UndoCompleti
   return data;
 };
 
-export const updateProgress = async (id: number | string, valor: number): Promise<void> => {
-  const url = `${API_ENDPOINTS.HABITO.PROGRESS(id)}?valor=${encodeURIComponent(String(valor))}`;
-  await api.post(url);
-};
-
-export const getHabitStats = async (id: number | string): Promise<HabitStats> => {
-  const { data } = await api.get<HabitStats>(API_ENDPOINTS.HABITO.STATS(id));
-  return data;
-};
-
 export const getHabitById = async (id: number | string): Promise<HabitResponse> => {
   const { data } = await api.get(`${API_ENDPOINTS.HABITO.BASE}/${id}`);
   return data;
-};
-
-export const isHabitCompletedToday = async (id: number | string): Promise<boolean> => {
-  const { data } = await api.get(API_ENDPOINTS.HABITO.COMPLETED_TODAY(id));
-  return data?.concluidoHoje ?? false;
 };
 
 export const getHabitHistory = async (id: number | string, de: string, ate: string): Promise<string[]> => {

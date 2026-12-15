@@ -104,8 +104,8 @@ export default function HabitHistory() {
 
   const calendarDays = generateCalendarDays();
   const completedCount = history.filter(h => h.progresso === 100).length;
-  const totalPossibleDays = calendarDays.length;
-  const totalWithProgress = history.length;
+  const totalPossibleDays = history.length;
+  const totalWithProgress = history.filter(h => h.progresso > 0 || (h.valor ?? 0) > 0).length;
 
   if (loading && history.length === 0) {
     return (
@@ -256,7 +256,7 @@ export default function HabitHistory() {
                               day: 'numeric',
                             })}
                           </span>
-                          <span className="history-date-progress">{item.progresso}% {item.valor ? `(${item.valor})` : ''}</span>
+                          <span className="history-date-progress">{item.progresso}% {item.valor != null ? `(${item.valor})` : ''}</span>
                         </div>
                       </div>
                     ))}

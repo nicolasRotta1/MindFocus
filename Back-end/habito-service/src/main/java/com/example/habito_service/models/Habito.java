@@ -2,7 +2,11 @@ package com.example.habito_service.models;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
@@ -89,23 +93,58 @@ public class Habito {
     @Column(nullable = true)
     private String unidade;
 
-    // Construtores
-    public Habito() {
-
+    public Optional<HabitoConcluido> registroEm(LocalDate dia) {
+        return concluidoList.stream().filter(item -> dia.equals(item.getDate())).findFirst();
     }
 
-    public Habito(String nome, Boolean concluido, TipoHabito tipo, StatusHabito status,
-                  FrequenciaHabito frequencia, Usuario usuario) {
-        this.nome = nome;
-        this.concluido = concluido;
-        this.tipo = tipo;
-        this.status = status;
-        this.frequencia = frequencia;
-        this.usuario = usuario;
-        this.progresso = concluido ? 100 : 0;
+    public HabitoConcluido registrar(LocalDate dia, Double valor) {
+        if (tipo == TipoHabito.QUANTITATIVO) {
+            if (valor == null || !Double.isFinite(valor) || valor < 0 || metaValor == null || metaValor <= 0) {
+                throw new IllegalArgumentException("Informe um valor não negativo e uma meta positiva.");
+            }
+        } else if (valor != null) {
+            throw new IllegalArgumentException("Hábitos sim/não não recebem valor.");
+        }
+
+        HabitoConcluido registro = registroEm(dia).orElseGet(() -> {
+            var novo = new HabitoConcluido(this, dia);
+            concluidoList.add(novo);
+            return novo;
+        });
+        registro.setValor(valor);
+        recalcularProgresso(dia);
+        return registro;
     }
 
-    // Getters e Setters
+    public void desfazer(LocalDate dia) {
+        concluidoList.removeIf(item -> dia.equals(item.getDate()));
+        recalcularProgresso(dia);
+    }
+
+    // Mantém as colunas de resumo sincronizadas na mesma transação do registro.
+    public void recalcularProgresso(LocalDate dia) {
+        var registro = registroEm(dia);
+        progresso = registro.map(HabitoConcluido::percentual).orElse(0);
+        concluido = registro.filter(HabitoConcluido::atingiuMeta).isPresent();
+        status = concluido ? StatusHabito.CONCLUIDO : StatusHabito.PENDENTE;
+    }
+
+    public List<HabitoConcluido> registros() {
+        return List.copyOf(concluidoList);
+    }
+
+    public Set<LocalDate> datasConcluidas() {
+        return concluidoList.stream().filter(HabitoConcluido::atingiuMeta)
+                .map(HabitoConcluido::getDate).collect(Collectors.toSet());
+    }
+
+    public int sequencia(LocalDate hoje) {
+        var datas = datasConcluidas();
+        int dias = 0;
+        while (datas.contains(hoje.minusDays(dias))) dias++;
+        return dias;
+    }
+
     public UUID getId() { return id; }
 
     public String getNome() {
@@ -116,33 +155,12 @@ public class Habito {
         this.nome = nome;
     }
 
-    public Boolean getConcluido() {
-        return concluido;
-    }
-
-    public void setConcluido(Boolean concluido) {
-        this.concluido = concluido;
-        this.progresso = concluido ? 100 : 0;
-        if(concluido) this.status = StatusHabito.CONCLUIDO;
-        else if(this.status == StatusHabito.CONCLUIDO) this.status = StatusHabito.PENDENTE;
-    }
-
     public TipoHabito getTipo() {
         return tipo;
     }
 
     public void setTipo(TipoHabito tipo) {
         this.tipo = tipo;
-    }
-
-    public StatusHabito getStatus() {
-        return status;
-    }
-
-    public void setStatus(StatusHabito status) {
-        this.status = status;
-        this.concluido = status == StatusHabito.CONCLUIDO;
-        this.progresso = this.concluido ? 100 : progresso;
     }
 
     public FrequenciaHabito getFrequencia() {
@@ -167,34 +185,6 @@ public class Habito {
 
     public LocalDateTime getAtualizadoEm() {
         return atualizadoEm;
-    }
-
-    public Integer getProgresso() {
-        return progresso;
-    }
-
-    public void setProgresso(Integer progresso) {
-        this.progresso = progresso;
-    }
-
-    public void recalcularProgresso(LocalDate dia) {
-        HabitoConcluido registro = concluidoList.stream()
-                .filter(item -> dia.equals(item.getDate()))
-                .findFirst().orElse(null);
-        if (registro == null || tipo == TipoHabito.SIM_NAO) {
-            setConcluido(registro != null);
-            return;
-        }
-        atualizarProgressoQuantitativo(registro.getValor());
-    }
-
-    public void atualizarProgressoQuantitativo(Double valor) {
-        if (valor == null || valor <= 0 || metaValor == null || metaValor <= 0) {
-            setConcluido(false);
-            return;
-        }
-        setConcluido(valor >= metaValor);
-        if (!concluido) progresso = (int) Math.round(valor / metaValor * 100);
     }
 
     public Double getMetaValor() {

@@ -22,7 +22,8 @@ import com.example.habito_service.models.Usuario;
 import com.example.habito_service.repositories.HabitoRepository;
 import com.example.habito_service.specification.HabitoSpecification;
 
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class HabitoService {
@@ -73,7 +74,7 @@ public class HabitoService {
         UUID usuarioId = usuarioService.buscarUsuarioLogado().getId();
 
         Specification<Habito> spec = HabitoSpecification.comFiltros(
-                nome, tipo, status, frequencia, concluido,
+                nome, tipo, frequencia,
                 criadoEmInicio, criadoEmFim,
                 atualizadoEmInicio, atualizadoEmFim,
                 usuarioId
@@ -82,6 +83,8 @@ public class HabitoService {
         return habitoRepository.findAll(spec)
                 .stream()
                 .map(HabitoResponse::fromEntity)
+                .filter(h -> status == null || h.status() == status)
+                .filter(h -> concluido == null || h.concluido() == concluido)
                 .collect(Collectors.toList());
     }
 
@@ -90,6 +93,13 @@ public class HabitoService {
         UUID usuarioId = usuarioService.buscarUsuarioLogado().getId();
 
         return habitoRepository.findByIdAndUsuarioId(id, usuarioId)
+                .orElseThrow(() -> new HabitoNotFoundException("Hábito não encontrado para este usuário"));
+    }
+
+    // Serializa edições e registros do mesmo hábito, mesmo antes de existir uma linha do dia.
+    public Habito buscarParaAtualizar(UUID id) {
+        UUID usuarioId = usuarioService.buscarUsuarioLogado().getId();
+        return habitoRepository.findForUpdateByIdAndUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new HabitoNotFoundException("Hábito não encontrado para este usuário"));
     }
 
@@ -113,9 +123,9 @@ public class HabitoService {
         }
     }
 
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public HabitoResponse atualizarHabito(UUID id, HabitoRequest dto) {
-        Habito habito = buscarPorId(id);
+        Habito habito = buscarParaAtualizar(id);
         TipoHabito tipoAnterior = habito.getTipo();
         Double metaAnterior = habito.getMetaValor();
 

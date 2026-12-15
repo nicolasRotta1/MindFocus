@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { queueStatus, withStack } from './stack.mjs'
 import { checkRecovery } from './recovery.mjs'
+import { checkDailyProgress, checkCorrection } from './progress.mjs'
 import { measure } from './metrics.mjs'
 
 const habitPort = process.env.TEST_HABITO_PORT || 18080
@@ -101,12 +102,14 @@ async function checkHttp() {
   const habit = await createHabit(token, 'Leitura')
   assert.deepEqual(habit, {
     id: habit.id, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
-    progresso: 0, status: 'PENDENTE',
+    progresso: 0, status: 'PENDENTE', streakAtual: 0,
     criadoEm: habit.criadoEm, atualizadoEm: habit.atualizadoEm,
   })
   assert.ok(habit.id && habit.criadoEm && habit.atualizadoEm)
   const path = '/habitos/' + habit.id
-  const { data } = await api(path + '/concluir', token, {})
+  const { data, conclusaoId } = await api(path + '/concluir', token, {})
+  assert.ok(conclusaoId)
+  assert.equal((await api(path + '/concluir', token, {})).conclusaoId, conclusaoId)
   assert.ok((await api(path + '/concluido-hoje', token)).concluidoHoje)
   const history = await api(path + '/historico?de=' + data + '&ate=' + data, token)
   assert.deepEqual(history.datasConcluidas, [data])
@@ -121,6 +124,10 @@ async function checkHttp() {
   assert.equal(renamed.concluido, true)
   assert.equal(renamed.progresso, 100)
   assert.equal(renamed.status, 'CONCLUIDO')
+  await api(path + '/concluir?valor=1', token, {}, 'POST', 400)
+  await api(path + '/desconcluir', token, {})
+  await api(path + '/desconcluir', token, {})
+  assert.equal((await api(path + '/stats', token)).totalConclusoes, 0)
   console.log('HTTP: cadastro, login, perfil, validação, criação, conclusão, estatísticas e histórico OK')
   return token
 }
@@ -183,7 +190,7 @@ async function checkHabitEdit(page, frontend, database) {
     const concluido = valor === 10
     const status = concluido ? 'CONCLUIDO' : 'PENDENTE'
     const nome = concluido ? 'Ler um capítulo' : 'Ler um livro'
-    await card.getByRole('button', { name: 'Registrar Progresso' }).click()
+    await card.getByRole('button', { name: valor === 4 ? 'Registrar Progresso' : 'Corrigir progresso' }).click()
     await card.getByRole('spinbutton').fill(String(valor))
     await card.getByRole('button', { name: 'Confirmar' }).click()
     await card.getByText(progresso + '%', { exact: true }).waitFor()
@@ -213,9 +220,11 @@ async function checkHabitEdit(page, frontend, database) {
     assert.equal(await card.locator('.mf-quant-value').innerText(), valor + ' páginas')
     assert.equal(await card.locator('.mf-quant-meta').innerText(), '/ 10 páginas')
     assert.equal(await card.locator('.mf-quant-percent').innerText(), progresso + '%')
-    await card.getByRole('button', { name: concluido ? 'Desregistrar' : 'Registrar Progresso' }).waitFor()
+    await card.getByRole('button', { name: 'Corrigir progresso' }).waitFor()
+    assert.equal(await card.getByText('Streak: ' + Number(concluido) + ' dias').count(), 1)
     const saved = await api(path, token)
-    assert.deepEqual(saved, { ...habit, ...config, progresso, status, concluido, atualizadoEm: saved.atualizadoEm })
+    assert.deepEqual(saved, { ...habit, ...config, progresso, status, concluido,
+      valorHoje: valor, streakAtual: Number(concluido), atualizadoEm: saved.atualizadoEm })
     const history = await api(path + '/historico-progresso?de=' + dataConsulta + '&ate=' + dataConsulta, token)
     assert.deepEqual(history.historico, [{ data: dataConsulta, valor, progresso }])
     assert.deepEqual(await readRows(), before)
@@ -237,6 +246,7 @@ async function checkHabitEdit(page, frontend, database) {
   assert.equal(simple.concluido, true)
   await api(path, token, undefined, 'DELETE', 204)
   console.log('Edição em 4/10 e 10/10: cartão após recarga, API, histórico e registro único no MySQL OK')
+  await checkCorrection(page, database, api, token)
 }
 
 async function signIn(page, identifier) {
@@ -365,6 +375,8 @@ async function checkDeletion(page, frontend, database, firstToken) {
   const firstId = (await api('/habitos/dashboard/usuario', firstToken)).usuarioId
   await api('/usuarios/' + firstId, token, undefined, 'GET', 404)
   await api('/habitos/' + first[0].id + '/stats', token, undefined, 'GET', 404)
+  await api('/habitos/' + first[0].id + '/concluir', token, {}, 'POST', 404)
+  await api('/habitos/' + first[0].id + '/desconcluir', token, {}, 'POST', 404)
 
   const { usuarioId } = await api('/habitos/dashboard/usuario', token)
   const habit = await createHabit(token, 'Hábito do celular')
@@ -403,6 +415,8 @@ async function dashboard(page, frontend, database, count) {
     assert.equal(await page.getByTitle('Ver Histórico').count(), count)
   })
   assert.equal(rows['/api/usuarios/atual'].chamadas, 1)
+  assert.equal(rows['/api/habitos'].chamadas, 1)
+  assert.ok(!rows['/api/habitos/{id}/stats'] && !rows['/api/habitos/{id}/concluido-hoje'])
 }
 
 async function benchmark(page, frontend, database) {
@@ -428,6 +442,7 @@ async function benchmark(page, frontend, database) {
 
 await withStack(async (frontend, database) => {
   const token = await checkHttp()
+  await checkDailyProgress(database, api, token)
   await checkNotification(token)
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
   try {

@@ -5,9 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import type { HabitResponse } from '../../Types';
 
 interface Props extends HabitResponse {
-  streak?: number;
-  totalConcluidos?: number;
-  concluidoHoje?: boolean;
+  saving: boolean;
   onConclude?: (id: string | number, valor?: number) => Promise<void>;
   onUnconclude?: (id: string | number) => Promise<void>;
   onEdit?: (habit: HabitResponse) => void;
@@ -23,8 +21,10 @@ export default function HabitCardQuantitativo(props: Props) {
     frequencia,
     status = 'PENDENTE',
     criadoEm,
-    streak = 0,
-    concluidoHoje = false,
+    streakAtual,
+    concluido,
+    valorHoje,
+    saving,
     progresso = 0,
     metaValor = 0,
     unidade = '',
@@ -36,14 +36,6 @@ export default function HabitCardQuantitativo(props: Props) {
 
   const [showInput, setShowInput] = useState(false);
   const [inputValue, setInputValue] = useState<string>('');
-
-  // progresso: 0-100% → valor usado para barra
-  const percent = typeof progresso === 'number' ? Math.min(100, Math.max(0, Math.round(progresso))) : 0;
-
-  // converte porcentagem para valor estimado da meta
-  const displayValue = (metaValor && metaValor > 0)
-    ? Number(((percent / 100) * metaValor).toFixed(2))
-    : progresso;
 
   function formatDate(d?: string | null): string {
     if (!d) return '-';
@@ -74,73 +66,76 @@ export default function HabitCardQuantitativo(props: Props) {
           </div>
 
           <div className="mf-habit-stats">
-            <small>Streak: {streak} dias</small>
-            <small>{concluidoHoje ? '✅ Concluído hoje' : '— Ainda não'}</small>
+            <small>Streak: {streakAtual} dias</small>
+            <small>{concluido ? '✅ Concluído hoje' : '— Ainda não'}</small>
           </div>
 
           <div className="mf-quant-progress">
             <div className="mf-quant-row">
-              <div className="mf-quant-value">{displayValue} {unidade || ''}</div>
+              <div className="mf-quant-value">{valorHoje ?? 0} {unidade || ''}</div>
               <div className="mf-quant-meta">/ {metaValor ?? '-'} {unidade || ''}</div>
             </div>
             <div className="mf-quant-bar">
-              <div className="mf-quant-fill" style={{ width: `${percent}%` }} />
+              <div className="mf-quant-fill" style={{ width: `${progresso}%` }} />
             </div>
-            <div className="mf-quant-percent">{percent}%</div>
+            <div className="mf-quant-percent">{progresso}%</div>
           </div>
         </div>
       </div>
 
       <div className="mf-actions">
-        {!concluidoHoje ? (
-          <div className="mf-quant-actions-container">
-            {!showInput ? (
-              <button className="mf-btn mf-btn-success" onClick={() => setShowInput(true)}>
+        <div className="mf-quant-actions-container">
+          {showInput ? (
+            <form
+              className="mf-quant-input-group"
+              onSubmit={ev => {
+                ev.preventDefault();
+                if (!saving && inputValue !== '') void onConclude?.(id, Number(inputValue));
+              }}
+            >
+              <input
+                type="number"
+                aria-label="Valor registrado hoje"
+                min="0"
+                step="any"
+                required
+                value={inputValue}
+                onChange={e => setInputValue(e.target.value)}
+                placeholder="Valor"
+                className="mf-quant-input-field"
+                autoFocus
+              />
+              <span className="mf-quant-unit">{unidade}</span>
+              <button type="submit" className="mf-btn mf-btn-success" disabled={saving}>
                 <CheckCircle size={16} />
-                <span>Registrar Progresso</span>
+                Confirmar
               </button>
-            ) : (
-              <div className="mf-quant-input-group">
-                <input
-                  type="number"
-                  value={inputValue}
-                  onChange={(e) => setInputValue(e.target.value)}
-                  placeholder={metaValor ? `0 - ${metaValor}` : 'Valor'}
-                  className="mf-quant-input-field"
-                  autoFocus
-                />
-                <span className="mf-quant-unit">{unidade || ''}</span>
-                <button
-                  className="mf-btn mf-btn-success"
-                  onClick={async () => {
-                    try {
-                      const val = inputValue === '' ? undefined : Number(inputValue);
-                      if (onConclude) await onConclude(id, val);
-                      setShowInput(false);
-                      setInputValue('');
-                    } catch (err) {
-                      console.error('Erro ao registrar valor:', err);
-                    }
-                  }}
-                >
-                  <CheckCircle size={16} />
-                  <span>Confirmar</span>
+              <button type="button" className="mf-btn mf-btn-secondary" onClick={() => setShowInput(false)}>
+                Cancelar
+              </button>
+            </form>
+          ) : (
+            <>
+              <button
+                className="mf-btn mf-btn-success"
+                disabled={saving}
+                onClick={() => {
+                  setInputValue(String(valorHoje ?? ''));
+                  setShowInput(true);
+                }}
+              >
+                <CheckCircle size={16} />
+                {valorHoje == null ? 'Registrar Progresso' : 'Corrigir progresso'}
+              </button>
+              {(valorHoje != null || concluido) && (
+                <button className="mf-btn mf-btn-secondary" disabled={saving} onClick={() => onUnconclude?.(id)}>
+                  <XCircle size={16} />
+                  Desregistrar
                 </button>
-                <button 
-                  className="mf-btn mf-btn-secondary" 
-                  onClick={() => { setShowInput(false); setInputValue(''); }}
-                >
-                  Cancelar
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
-          <button className="mf-btn mf-btn-secondary" onClick={async () => { if (onUnconclude) await onUnconclude(id); }}>
-            <XCircle size={16} />
-            <span>Desregistrar</span>
-          </button>
-        )}
+              )}
+            </>
+          )}
+        </div>
 
         <button className="mf-icon-btn" onClick={() => navigate(`/habits/${id}/history`)} title="Ver Histórico">
           <History size={16} />

@@ -15,6 +15,8 @@ export interface HabitResponse {
   nome: string;
   concluido: boolean;
   progresso: number;
+  valorHoje?: number;
+  streakAtual: number;
   status: HabitStatus;
   tipo: HabitType;
   frequencia: HabitFrequency;
@@ -25,23 +27,13 @@ export interface HabitResponse {
   notificacaoAtiva?: boolean; 
 }
 
-export interface HabitStats {
-  habitoId: string;
-  nomeHabito: string;
-  totalConclusoes: number;
-  concluidoHoje: boolean;
-  streakAtual: number;
-  concluidasEsteMes: number;
-  historico: string[];
-  dataConsulta: string;
-}
-
 export interface DashboardUsuario {
   usuarioId: string;
   totalHabitos: number;
   concluidosHoje: number;
   concluidosSemana: number;
   percentualHoje: number;
+  streakAtual: number;
   dataConsulta: string;
   completedDays?: boolean[];
   weeklyStats?: number[];

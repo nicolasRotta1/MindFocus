@@ -2,7 +2,6 @@ package com.example.habito_service.specification;
 
 import com.example.habito_service.models.Habito;
 import com.example.habito_service.enums.TipoHabito;
-import com.example.habito_service.enums.StatusHabito;
 import com.example.habito_service.enums.FrequenciaHabito;
 import org.springframework.data.jpa.domain.Specification;
 
@@ -17,9 +16,7 @@ public class HabitoSpecification {
     public static Specification<Habito> comFiltros(
             String nome,
             TipoHabito tipo,
-            StatusHabito status,
             FrequenciaHabito frequencia,
-            Boolean concluido,
             LocalDateTime criadoEmInicio,
             LocalDateTime criadoEmFim,
             LocalDateTime atualizadoEmInicio,
@@ -44,19 +41,9 @@ public class HabitoSpecification {
                 predicates.add(cb.equal(root.get("tipo"), tipo));
             }
 
-            // Status
-            if (status != null) {
-                predicates.add(cb.equal(root.get("status"), status));
-            }
-
             // Frequência
             if (frequencia != null) {
                 predicates.add(cb.equal(root.get("frequencia"), frequencia));
-            }
-
-            // Concluído
-            if (concluido != null) {
-                predicates.add(cb.equal(root.get("concluido"), concluido));
             }
 
             // CriadoEm range

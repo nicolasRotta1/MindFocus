@@ -1,8 +1,6 @@
 package com.example.habito_service.controllers;
 
 import java.time.LocalDate;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -16,10 +14,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.habito_service.dto.HabitoStats;
-import com.example.habito_service.models.HabitoConcluido;
-import com.example.habito_service.repositories.HabitoRepository;
 import com.example.habito_service.services.HabitoConcluidoService;
-import com.example.habito_service.services.UsuarioService;
 
 @RestController
 @RequestMapping("/api/habitos")
@@ -27,55 +22,30 @@ import com.example.habito_service.services.UsuarioService;
 public class HabitoConcluidoController {
 
     private final HabitoConcluidoService concluidoService;
-    private final HabitoRepository habitoRepository;
-    private final UsuarioService usuarioService;
 
-    public HabitoConcluidoController(HabitoConcluidoService concluidoService,
-                                     HabitoRepository habitoRepository,
-                                     UsuarioService usuarioService) {
+    public HabitoConcluidoController(HabitoConcluidoService concluidoService) {
         this.concluidoService = concluidoService;
-        this.habitoRepository = habitoRepository;
-        this.usuarioService = usuarioService;
     }
 
     @PostMapping("/{habitoId}/concluir")
-    public ResponseEntity<?> concluirHoje(@PathVariable UUID habitoId, @RequestParam(required = false) Double valor) {
-        HabitoConcluido concluido = concluidoService.completeToday(habitoId, valor);
-        Map<String, Object> response = new HashMap<>();
-        response.put("mensagem", "Hábito concluído hoje com sucesso!");
-        response.put("conclusaoId", concluido.getId());
-        response.put("data", concluido.getDate().toString());
-        if (concluido.getValor() != null) {
-            response.put("valor", concluido.getValor());
-        }
-        response.put("streakAtual", concluidoService.calculateStreak(habitoId));
-        return ResponseEntity.ok(response);
+    public HabitoConcluidoService.RegistroDiario concluirHoje(@PathVariable UUID habitoId,
+                                                             @RequestParam(required = false) Double valor) {
+        return concluidoService.registrarHoje(habitoId, valor);
     }
 
     @PostMapping("/{habitoId}/desconcluir")
     public ResponseEntity<?> desconcluirHoje(@PathVariable UUID habitoId) {
-        concluidoService.uncompleteToday(habitoId);
+        concluidoService.desfazerHoje(habitoId);
         return ResponseEntity.ok(Map.of(
-                "mensagem", "Hábito desconcluído com sucesso!",
+                "mensagem", "Registro de hoje removido.",
                 "habitoId", habitoId,
-                "streakAtual", concluidoService.calculateStreak(habitoId)
-        ));
-    }
-
-    @PostMapping("/{habitoId}/progresso")
-    public ResponseEntity<?> atualizarProgresso(@PathVariable UUID habitoId, @RequestParam Double valor) {
-        var habito = concluidoService.updateProgress(habitoId, valor);
-        return ResponseEntity.ok(Map.of(
-                "habitoId", habito.getId(),
-                "progresso", habito.getProgresso(),
-                "metaValor", habito.getMetaValor()
+                "streakAtual", 0
         ));
     }
 
     @GetMapping("/{habitoId}/concluido-hoje")
     public ResponseEntity<?> estaConcluidoHoje(@PathVariable UUID habitoId) {
-        boolean concluidoHoje = concluidoService.isCompletedOn(habitoId, LocalDate.now());
-        return ResponseEntity.ok(Map.of("concluidoHoje", concluidoHoje));
+        return ResponseEntity.ok(Map.of("concluidoHoje", concluidoService.concluidoHoje(habitoId)));
     }
 
     @GetMapping("/{habitoId}/stats")
@@ -117,88 +87,16 @@ public class HabitoConcluidoController {
         ));
     }
 
-    // ============================================================
-    // FINAL: ENDPOINT OFICIAL DO DASHBOARD POR USUÁRIO
-    // ============================================================
-    @GetMapping("/dashboard/usuario")
-    public ResponseEntity<?> dashboardUsuario() {
-
-        UUID userId = usuarioService.buscarUsuarioLogado().getId();
-
-        long totalHabitos = habitoRepository.countByUsuarioId(userId);
-        long concluidosHoje = concluidoService.countCompletedTodayByUser();
-        long concluidosSemana = concluidoService.countCompletedThisWeekByUser();
-
-        int percentualHoje = totalHabitos == 0 ? 0 :
-                (int) ((concluidosHoje * 100.0) / totalHabitos);
-
-        return ResponseEntity.ok(Map.of(
-                "usuarioId", userId,
-                "totalHabitos", totalHabitos,
-                "concluidosHoje", concluidosHoje,
-                "concluidosSemana", concluidosSemana,
-                "percentualHoje", percentualHoje,
-                "dataConsulta", LocalDate.now().toString()
-        ));
-    }
-
-    // ============================================================
-    // ENDPOINT: OVERVIEW (alternativa)
-    // ============================================================
-    @GetMapping("/dashboard/overview")
-    public ResponseEntity<?> dashboardOverview() {
-
-        UUID userId = usuarioService.buscarUsuarioLogado().getId();
-
-        long totalHabitos = habitoRepository.countByUsuarioId(userId);
-        long concluidosHoje = concluidoService.countCompletedTodayByUser();
-        long concluidosSemana = concluidoService.countCompletedThisWeekByUser();
-
-        int percentualHoje = totalHabitos == 0 ? 0 :
-                (int) ((concluidosHoje * 100.0) / totalHabitos);
-
-        return ResponseEntity.ok(Map.of(
-                "usuarioId", userId,
-                "totalHabitos", totalHabitos,
-                "concluidosHoje", concluidosHoje,
-                "concluidosSemana", concluidosSemana,
-                "percentualHoje", percentualHoje,
-                "dataConsulta", LocalDate.now().toString()
-        ));
+    @GetMapping({"/dashboard/usuario", "/dashboard/overview"})
+    public HabitoConcluidoService.Resumo dashboardUsuario() {
+        return concluidoService.resumo();
     }
 
     @GetMapping("/dashboard/historico")
-    public ResponseEntity<?> dashboardHistorico(
-            @RequestParam String de,
-            @RequestParam String ate) {
-
-        UUID userId = usuarioService.buscarUsuarioLogado().getId();
-
-        LocalDate inicio = LocalDate.parse(de);
-        LocalDate fim = LocalDate.parse(ate);
-
-        long totalHabitos = habitoRepository.countByUsuarioId(userId);
-
-        List<Map<String, Object>> dias = new java.util.ArrayList<>();
-
-        LocalDate dia = inicio;
-        while (!dia.isAfter(fim)) {
-            long concluidos = concluidoService.countCompletedOnDateByUser(userId, dia);
-            int percentual = totalHabitos == 0 ? 0 : (int) Math.round((concluidos * 100.0) / totalHabitos);
-
-            dias.add(Map.of(
-                    "data", dia.toString(),
-                    "concluidos", concluidos,
-                    "totalHabitos", totalHabitos,
-                    "percentual", percentual
-            ));
-
-            dia = dia.plusDays(1);
-        }
-
+    public ResponseEntity<?> dashboardHistorico(@RequestParam LocalDate de, @RequestParam LocalDate ate) {
         return ResponseEntity.ok(Map.of(
                 "periodo", Map.of("de", de, "ate", ate),
-                "historico", dias
+                "historico", concluidoService.historicoDashboard(de, ate)
         ));
     }
 }

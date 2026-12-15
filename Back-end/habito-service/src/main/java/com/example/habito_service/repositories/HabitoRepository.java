@@ -3,7 +3,9 @@ package com.example.habito_service.repositories;
 import com.example.habito_service.models.Habito;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
+import jakarta.persistence.LockModeType;
 
 import java.util.List;
 import java.util.Optional;
@@ -16,6 +18,7 @@ public interface HabitoRepository extends JpaRepository<Habito, UUID>, JpaSpecif
 
     Optional<Habito> findByIdAndUsuarioId(UUID id, UUID usuarioId);
 
-    long countByUsuarioId(UUID usuarioId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Habito> findForUpdateByIdAndUsuarioId(UUID id, UUID usuarioId);
 
 }

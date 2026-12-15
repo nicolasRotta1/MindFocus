@@ -60,6 +60,7 @@ As respostas de validação incluem mensagens por campo. Nos demais erros, `erro
   "frequencia": "DIARIO",
   "concluido": false,
   "progresso": 0,
+  "streakAtual": 0,
   "status": "PENDENTE",
   "criadoEm": "13/12/2026 - 12:00",
   "atualizadoEm": "13/12/2026 - 12:00"
@@ -78,25 +79,31 @@ Hábitos quantitativos precisam de uma meta positiva. A unidade é opcional. Par
 { "nome": "Ler um livro", "tipo": "QUANTITATIVO", "frequencia": "DIARIO", "metaValor": 10, "unidade": "páginas" }
 ```
 
-## Concluir hábito hoje
+## Registro diário
 
-```
-POST /api/habitos/{habitoId}/concluir
-Authorization: Bearer <token>
-```
+Para registrar ou corrigir o dia, faça um único `POST /api/habitos/{habitoId}/concluir`. O serviço valida o dono, bloqueia o hábito e salva o registro e o resumo na mesma transação. A chave única de hábito e data permite corrigir o valor sem criar outro registro. A rota separada de progresso foi removida.
 
-**Response**
+- Em `SIM_NAO`, omita `valor`. A presença de um registro indica conclusão.
+- Em `QUANTITATIVO`, envie o total acumulado de hoje, por exemplo `?valor=4`. Um novo envio substitui o anterior. O valor deve ser finito e não negativo. Zero mantém um registro parcial. Valores acima da meta ficam salvos integralmente.
+- Para apagar o registro de hoje, use `POST /api/habitos/{habitoId}/desconcluir`. Repetir a operação mantém o dia pendente e sem registro.
+
+Exemplo de resposta para 4 de 10 páginas.
 
 ```json
 {
-  "mensagem": "Hábito concluído hoje com sucesso!",
-  "conclusaoId": "uuid",
-  "streakAtual": 1,
-  "data": "2025-01-20"
+  "mensagem": "Progresso registrado.",
+  "conclusaoId": "4acdc4cf-31e7-45f6-bb28-79d146388a12",
+  "data": "2026-12-15",
+  "valor": 4,
+  "progresso": 40,
+  "concluido": false,
+  "streakAtual": 0
 }
 ```
 
----
+A lista e a consulta individual retornam o valor quantitativo em `valorHoje` quando registrado, inclusive zero. A sequência `streakAtual` conta dias consecutivos concluídos a partir de hoje. Apenas quem atingiu a meta recebe 100%. Um registro de 1 em 3 mantém o valor 1 e aparece como 33%. Um valor abaixo da meta fica em até 99%.
+
+Os filtros `status` e `concluido`, as estatísticas, o histórico de conclusões e os totais do dashboard seguem a mesma regra. Consulte `GET /api/habitos/{habitoId}/historico-progresso?de=2026-12-01&ate=2026-12-15` para incluir registros parciais. Dias sem registro têm progresso zero e omitem `valor`.
 
 ## Verificar se hábito foi concluído hoje
 
@@ -165,7 +172,9 @@ Authorization: Bearer <token>
 
 ---
 
-# Dashboard (estatísticas globais)
+## Dashboard (estatísticas globais)
+
+O dashboard e o cabeçalho usam o resumo de todos os hábitos do usuário, independentemente dos filtros. O campo `streakAtual` representa a maior sequência atual entre os hábitos. As rotas `/dashboard/usuario` e `/dashboard/overview` retornam o mesmo resumo.
 
 ```
 GET /api/habitos/dashboard/overview
@@ -181,6 +190,7 @@ Authorization: Bearer <token>
   "concluidosHoje": 1,
   "concluidosSemana": 3,
   "percentualHoje": 5,
+  "streakAtual": 1,
   "dataConsulta": "2025-01-20"
 }
 ```

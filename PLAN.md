@@ -2,15 +2,15 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Próxima entrega — 3B.2.** Unificar o registro diário em uma operação transacional e exibir o valor salvo no cartão. Depois, revisar o histórico, reduzir consultas e finalizar a demonstração.
+**Próxima entrega — 3B.3.** Definir o dia de referência e preservar o significado dos registros anteriores quando a configuração do hábito mudar. Depois, reduzir as consultas SQL restantes e finalizar a demonstração.
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
 | 1A e 1B | Concluídas | Testes locais repetíveis e medições de referência |
 | 2 | Concluída | Sessão e perfil coerentes entre API e interface |
 | 3A | Concluída | Flyway cria as tabelas e permite reiniciar com o mesmo banco |
-| 3B | Em andamento | Edição preserva o dia. Faltam unificar o registro e revisar o histórico |
-| 4 | Planejada | Dashboard e rotina sem consultas individuais por hábito |
+| 3B | Em andamento | Edição e registro diário concluídos. Faltam histórico e datas |
+| 4 | Parcial | Dashboard sem GETs por cartão. Falta reduzir consultas SQL e revisar o histórico individual |
 | 5 | Parcial | Notificações internas com fluxo simples de demonstrar |
 | 6 | Planejada | Interface revisada e roteiro de apresentação reproduzível |
 
@@ -33,7 +33,7 @@
 - [x] Automatizar os [fluxos HTTP e Chrome](infra/tests/flows.mjs) com contas sintéticas, desktop e celular. Cobrir cadastro, login, perfil, criação, conclusão, histórico, notificações, isolamento entre contas e saída.
 - [x] Medir chamadas HTTP, consultas SQL e bytes no build de produção com o [medidor local](infra/tests/metrics.mjs).
 
-Medição local de 15/12/2026 com `npm test` no perfil Docker. Um hábito está concluído hoje e os demais estão pendentes. A rotina mede apenas a troca de período.
+Referência anterior à 3B.2, medida em 15/12/2026 com `npm test` no perfil Docker. Um hábito está concluído hoje e os demais estão pendentes. A rotina mede apenas a troca de período.
 
 | Cenário | GETs | SELECTs | Bytes |
 | --- | ---: | ---: | ---: |
@@ -42,7 +42,7 @@ Medição local de 15/12/2026 com `npm test` no perfil Docker. Um hábito está 
 | Rotina com 50 hábitos em 7 dias | 1 | 760 | 554 |
 | Rotina com 50 hábitos em 30 dias | 1 | 3.083 | 2.164 |
 
-Com 50 hábitos, 100 chamadas a `/stats` e 50 a `/concluido-hoje` explicam 150 dos 156 GETs. O custo do resumo semanal varia conforme o dia da semana. Repetir a medição antes e depois da etapa 4 nas mesmas condições. Considerar o crescimento entre cenários, sem exigir números idênticos aos desta tabela.
+Com 50 hábitos, 100 chamadas a `/stats` e 50 a `/concluido-hoje` explicavam 150 dos 156 GETs. A etapa 3B.2 eliminou essas chamadas. Comparar o crescimento entre cenários, sem exigir números idênticos aos desta tabela.
 
 ## 2. Sessão e perfil
 
@@ -71,9 +71,9 @@ Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável.
 
 #### 3B.2. Unificar o registro diário
 
-- [ ] Substituir os dois POSTs de [HabitsService.ts](Front-end/src/Services/HabitsService.ts) por uma operação transacional. Atualizar o cliente junto com a API e remover a rota redundante após conferir os usos no repositório.
-- [ ] Usar o registro por hábito e data como fonte do valor diário. Aproveitar a chave única existente. Retornar o valor original ao cartão, inclusive quando o percentual é arredondado.
-- [ ] Aplicar a mesma regra em conclusão, filtros, sequência e totais. A proposta para a demonstração diária é contar apenas metas atingidas. Testar também hábitos `SIM_NAO`.
+- [x] Substituir os dois POSTs de [HabitsService.ts](Front-end/src/Services/HabitsService.ts) por um único [registro transacional](Back-end/README.md#registro-diário) em `/concluir`. Remover a rota `/progresso` e bloquear o hábito durante a gravação, a edição e o desfazer.
+- [x] Usar a linha de `habitos_concluidos` por hábito e data como fonte do dia. Manter a chave única e sincronizar o resumo em `habitos` na mesma transação. O cartão mostra `valorHoje` e permite corrigir ou desfazer registros parciais e completos. O valor informado substitui o anterior. Zero mantém a linha e desfazer a remove.
+- [x] Aplicar a mesma regra em conclusão, filtros, sequência, histórico e totais. Apenas metas atingidas contam e recebem 100%. Em `SIM_NAO`, basta haver registro. O histórico de progresso inclui os valores parciais.
 
 | Ação no mesmo dia, meta 10 | Registros do dia | Progresso | Sequência inicial |
 | --- | ---: | ---: | ---: |
@@ -83,7 +83,7 @@ Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável.
 | Corrigir para 4 | 1 | 40% | 0 |
 | Desfazer duas vezes | 0 | 0% | 0 |
 
-Testar cliques repetidos, valor 1 de 3 e falha de gravação. Após recarregar, a tela deve refletir o último valor salvo com sucesso.
+Os [testes da API, do MySQL e do Chrome](infra/tests/progress.mjs) cobrem a tabela, requisições simultâneas e clique duplo. Uma falha provocada no MySQL ao tentar substituir 1 de 3 por 3 de 3 reverte a transação. Após recarregar, o cartão mantém 1 e 33%. Os [testes Java](Back-end/habito-service/src/test/java/com/example/habito_service/ProgressoDiarioTests.java) cobrem também sequência em vários dias, valores inválidos e arredondamento próximo da meta.
 
 #### 3B.3. Histórico e datas
 
@@ -93,11 +93,20 @@ Testar cliques repetidos, valor 1 de 3 e falha de gravação. Após recarregar, 
 
 ## 4. Dashboard e histórico
 
-- [ ] Retornar os dados dos cartões em lote. Compartilhar a consulta entre [dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) e [cabeçalho](Front-end/src/components/HeaderDashboard/headerdashboard.tsx). Consolidar as rotas de resumo usadas pelo cliente.
-- [ ] Substituir consultas em laços por consultas por usuário e período. Revisar o carregamento de `Habito.concluidoList` para evitar transferir todo o histórico na listagem.
-- [ ] Manter totais globais separados da lista filtrada. Consolidar os efeitos de [histórico individual](Front-end/src/pages/HabitHistory/habithistory.tsx), ignorar respostas antigas e validar intervalos invertidos.
+Medição após a 3B.2 em 15/12/2026, com os mesmos cenários de 1B no perfil Docker.
 
-**Aceite** — repetir a medição de 1B. Eliminar os GETs por cartão a `/stats` e `/concluido-hoje`. Mostrar que as consultas deixam de crescer por hábito ou por dia. Conferir totais, filtros e a última seleção ao trocar de período rapidamente.
+| Cenário | GETs | SELECTs | Bytes |
+| --- | ---: | ---: | ---: |
+| Dashboard com 1 hábito | 5 | 15 | 1.024 |
+| Dashboard com 50 hábitos | 5 | 162 | 12.837 |
+| Rotina com 50 hábitos em 7 dias | 1 | 53 | 554 |
+| Rotina com 50 hábitos em 30 dias | 1 | 53 | 2.164 |
+
+- [x] Retornar valor, percentual, conclusão e sequência com a lista de hábitos. O [dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) e o [cabeçalho](Front-end/src/components/HeaderDashboard/headerdashboard.tsx) usam a mesma sequência global, independente dos filtros. As duas rotas de resumo compartilham a implementação. Os testes verificam que a página não pede estatísticas nem conclusão por cartão.
+- [ ] Substituir o carregamento de `Habito.concluidoList` por consultas por usuário e período. Hoje a listagem, o resumo e o histórico do dashboard ainda carregam todos os registros de cada hábito. Preservar os testes de concorrência, correção e exclusão ao mudar esse acesso.
+- [ ] Consolidar os efeitos de [histórico individual](Front-end/src/pages/HabitHistory/habithistory.tsx), ignorar respostas antigas e validar intervalos invertidos.
+
+**Aceite** — repetir a medição de 1B. Manter o número de GETs constante e mostrar que as consultas SQL deixam de crescer por hábito ou por dia. Conferir totais, filtros e a última seleção ao trocar de período rapidamente.
 
 ## 5. Notificações internas
 
@@ -117,6 +126,8 @@ Testar cliques repetidos, valor 1 de 3 e falha de gravação. Após recarregar, 
 - [ ] Ensaiar a apresentação com uma base nova. Subir pelo Compose, cadastrar uma conta, criar um hábito diário, registrar progresso parcial, editar, concluir, consultar o histórico, ler a notificação e sair. Recarregar uma rota privada pelo Nginx durante o ensaio.
 
 ## Verificação e entrega
+
+**Validação local da 3B.2 em 15/12/2026** — passaram os nove testes Java, incluindo dois com Testcontainers, o teste de reinício com Flyway, o lint, o build e os fluxos HTTP e Chrome nos perfis `default` e `docker`. A falha de gravação simulada produziu o HTTP 500 esperado. A recarga confirmou o último valor salvo, e as verificações de edição, isolamento entre contas e notificações continuaram passando.
 
 **Validação local da 3B.1 em 15/12/2026** — passaram os seis testes Java, lint, build, o teste de reinício com Flyway e os fluxos HTTP e Chrome nos perfis `default` e `docker`. A edição preservou o registro parcial e o concluído. A API também preservou a conclusão de um hábito `SIM_NAO` ao receber o antigo pedido de edição com progresso zero. As medições do dashboard e da rotina coincidiram com a referência de 1B.
 
