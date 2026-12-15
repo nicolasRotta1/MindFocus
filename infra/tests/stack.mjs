@@ -34,6 +34,7 @@ export async function withStack(run, services = []) {
       user: 'root',
       password: secret,
       database: 'performance_schema',
+      dateStrings: true,
     })
     const frontend = services.length ? null : 'http://' + compose('port', 'frontend', '80')
     await run(frontend, database)

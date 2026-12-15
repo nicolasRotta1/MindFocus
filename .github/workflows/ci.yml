@@ -71,17 +71,20 @@ jobs:
 
   flows:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: infra
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: infra/package-lock.json
       - run: npm ci
+      - run: npm run test:migrations
       - run: npm test
       - run: npm test -- --local

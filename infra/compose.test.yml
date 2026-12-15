@@ -11,6 +11,7 @@ x-backend: &backend
     SPRING_RABBITMQ_VIRTUALHOST: /
     SPRING_RABBITMQ_SSL_ENABLED: "false"
     SPRING_JPA_SHOW_SQL: "false"
+    JAVA_TOOL_OPTIONS: ${TEST_JVM_OPTIONS:-}
     JWT_SECRET: ${TEST_SECRET:?}
     JWT_ISSUER: mindfocus-test
   depends_on:
@@ -51,14 +52,15 @@ services:
   habito-service:
     <<: *backend
     build: ../Back-end/habito-service
-    ports: ["127.0.0.1:18080:8080"]
+    ports: ["127.0.0.1:${TEST_HABITO_PORT:-18080}:8080"]
 
   notification-service:
     <<: *backend
     build: ../Back-end/notification-service
-    ports: ["127.0.0.1:18090:8090"]
+    ports: ["127.0.0.1:${TEST_NOTIFICATION_PORT:-18090}:8090"]
 
   legacy-habito:
+    ports: ["127.0.0.1::8080"]
     <<: *backend
     profiles: [legacy]
     image: ${COMPOSE_PROJECT_NAME}-legacy-habito-service:d966de4
@@ -74,6 +76,6 @@ services:
     build:
       context: ../Front-end
       args:
-        VITE_API_BASE_URL: http://127.0.0.1:18080
-        VITE_NOTIFICATION_BASE_URL: http://127.0.0.1:18090
+        VITE_API_BASE_URL: http://127.0.0.1:${TEST_HABITO_PORT:-18080}
+        VITE_NOTIFICATION_BASE_URL: http://127.0.0.1:${TEST_NOTIFICATION_PORT:-18090}
     ports: ["127.0.0.1::80"]
