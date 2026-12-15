@@ -1,6 +1,6 @@
 # Refatoração do MindFocus
 
-**Estado em 14/12/2026** — a V1 da etapa 3A passou nos cenários originais. A revisão local de `ce155cb` reproduziu falha de reinício após uma expansão. Priorizar **3A.1 antes de alterar tabelas**. As correções de perfil e de entrega de notificações também permanecem abertas. Os ensaios da revisão foram pontuais, com dados sintéticos. Os itens em aberto ainda precisam de testes permanentes.
+**Estado em 15/12/2026** — etapa 3A.1 concluída. As correções de edição concorrente do perfil e de recuperação no consumidor também passaram na validação local. Os dois serviços continuam na V1. A V2 existe apenas no ensaio de migração. A próxima entrega é preservar o progresso diário na edição de hábitos, no início da **3B**.
 
 **CI remoto em pausa** — o [workflow da etapa 2](https://github.com/nicolasRotta1/MindFocus/actions/runs/49172566445/attempts/2) continuou bloqueado por faturamento na segunda tentativa. O responsável abriu um chamado no GitHub. A etapa 3A foi verificada apenas localmente.
 
@@ -8,10 +8,7 @@
 
 | Prioridade | Entrega | Dependência |
 | --- | --- | --- |
-| Imediata | 3A.1. Evolução do esquema | Validar o destino e ensaiar V1 → V2, reinício e reversão. |
-| Alta | 2. Edição concorrente do perfil | Evitar que uma aba desatualizada apague um contato. Pode avançar sem mudança de esquema. |
-| Alta | 5. Recuperação no consumidor | Falha de entrega reproduzida em 1B. Antecipar a recuperação antes de 3B. Aplicar 3A.1 antes de persistir identificadores de eventos. |
-| Seguinte | 3B. Edição e progresso | Preservar o estado diário na edição e resolver as regras de histórico antes de alterar os cálculos. |
+| Imediata | 3B. Edição e progresso | Preservar o estado diário na edição e resolver as regras de histórico antes de alterar os cálculos. |
 | Seguinte | 4. Dashboard e histórico | Comparar com as medições de 1B sob as mesmas condições e os resultados esperados de 3B. |
 | Após 4 | 5. Demais entregas | Concluir a recuperação no produtor, a revisão das filas e as decisões sobre preferências e retenção. |
 | Fechamento | 6. Revisão integrada | Verificar as entregas anteriores em checkout limpo. |
@@ -62,9 +59,9 @@ Os testes originais carregavam o contexto com a configuração de desenvolviment
 
 **Validação com Docker** — os dois `*IT` passaram com MySQL 8 e RabbitMQ 3 em contêineres descartáveis. A primeira execução reproduziu um erro de TLS ao conectar ao broker. Os testes agora usam AMQP e o virtual host `/` do contêiner. No PowerShell, executar `.\mvnw.cmd "-Dtest=*IT" test` em cada serviço. O CI executa a integração no Linux.
 
-**Revisão 1A** — os wrappers mantêm os modos e finais de linha previstos. Os testes H2 desativam Flyway. Os `*IT` sobem MySQL, mas os testes de contexto isolados não cobrem atualização do legado. O [workflow](.github/workflows/ci.yml) não executa `test:migrations`.
+**Revisão 1A** — os wrappers mantêm os modos e finais de linha previstos. Os testes H2 desativam Flyway. Os `*IT` sobem MySQL, mas os testes de contexto isolados não cobrem atualização do legado. A atualização de uma base legada exige a suíte de migrações.
 
-- [ ] Manter `npm run test:migrations` na validação local de mudanças no esquema. Quando o CI voltar, incluir o ensaio com o commit `d966de4` disponível no checkout e executar em sequência com os fluxos que usam as mesmas portas.
+- [x] Incluir `npm run test:migrations` no [workflow](.github/workflows/ci.yml) antes dos fluxos HTTP, com o histórico Git completo para compilar `d966de4`. A execução remota segue em pausa.
 
 #### 1B. Caracterizar os fluxos e medir o custo atual
 
@@ -83,9 +80,9 @@ Os testes originais carregavam o contexto com a configuração de desenvolviment
 | `mindfocus.notification.queue` | 2 | 0 |
 | `mindfocus.habito.queue` | 2 | 0 |
 
-**Revisão 1B** — no MySQL de teste, uma falha forçada no primeiro INSERT em `notificacoes` foi registrada pelo consumidor. Após restabelecer a gravação e criar outro hábito, em 30 segundos somente o segundo teve notificação. A fila do listener ficou com zero prontas e zero pendentes de confirmação. As outras duas filas ficaram com duas prontas cada. Isso demonstra falha de entrega pelo caminho ativo. A possibilidade de recuperar os eventos das outras filas ainda não foi verificada.
+**Revisão 1B em `ce155cb`** — no MySQL de teste, uma falha forçada no primeiro INSERT em `notificacoes` foi registrada pelo consumidor. Após restabelecer a gravação e criar outro hábito, em 30 segundos somente o segundo teve notificação. A fila do listener ficou com zero prontas e zero pendentes de confirmação. As outras duas filas ficaram com duas prontas cada. Isso demonstra falha de entrega pelo caminho ativo. A possibilidade de recuperar os eventos das outras filas ainda não foi verificada.
 
-- [ ] Antecipar a parte de recuperação do consumidor da etapa 5. [NotificationService](Back-end/notification-service/src/main/java/com/example/notification_service/services/NotificationService.java) e [HabitoConsumer](Back-end/notification-service/src/main/java/com/example/notification_service/RabbitMQ/HabitoConsumer.java) capturam falhas sem propagá-las. Automatizar o cenário de falha transitória e exigir uma entrega por evento após retomada. Testar a fila de erros em falha persistente. Conferir o destino das filas com acúmulo antes de remover vínculos.
+- [x] Antecipar a recuperação do consumidor da etapa 5. O [teste de reentrega](infra/tests/recovery.mjs) provoca uma falha transitória e outra persistente no MySQL. Verifica a gravação na segunda tentativa, o envio à fila de erros após a terceira falha e o reprocessamento depois de remover a falha. A análise das filas sem consumidores permanece na etapa 5.
 
 **Dashboard** — build de produção, um hábito concluído hoje e os demais pendentes. Cada coluna mostra chamadas GET, total de SELECTs e bytes dos corpos de resposta, nessa ordem.
 
@@ -117,9 +114,9 @@ O [medidor](infra/tests/metrics.mjs) serializa os GETs e calcula o delta de SELE
 
 **Medição no perfil Docker** — em ambos os cenários de 1B, `/api/usuarios/atual` passou de duas chamadas para uma, com dois SELECTs e 57 bytes. O teste verifica essa contagem HTTP. O dashboard totalizou 9 GETs, 87 SELECTs e 1.657 bytes com um hábito e 156 GETs, 3.174 SELECTs e 44.439 bytes com 50. O custo dos períodos de 7 e 30 dias permaneceu igual ao de 1B.
 
-**Revisão 2** — em duas abas do Chrome abertas no mesmo perfil, a primeira adicionou um telefone e confirmou o valor após recarregar. A segunda alterou apenas o nome e apagou o telefone já salvo. O [formulário](Front-end/src/pages/Profile/profile.tsx) envia o perfil inteiro a partir da cópia da aba e o [serviço](Back-end/habito-service/src/main/java/com/example/habito_service/services/UsuarioService.java) substitui os contatos sem conferir se os dados mudaram.
+**Revisão 2 em `ce155cb`** — duas abas do Chrome editaram o mesmo perfil. A primeira adicionou o telefone. Ao alterar só o nome, a segunda enviou a cópia desatualizada e apagou o telefone.
 
-- [ ] Detectar atualização concorrente de forma atômica. Uma opção é enviar a revisão lida no GET como condição do PUT. Ao detectar conflito, preservar a edição local e oferecer recarga. Repetir o cenário com duas abas e verificar que o telefone permanece após recarregar. Manter a remoção intencional de um contato quando houver outro válido.
+- [x] Conferir `If-Match` sob bloqueio da linha e devolver a nova revisão em `ETag`. Os [fluxos HTTP e Chrome](infra/tests/flows.mjs) verificam revisão ausente (428), duas gravações concorrentes (200 e 412), remoção intencional de contato e recarga do rascunho sem perder o telefone salvo pela outra aba.
 
 ### 3. Preservar os dados e unificar o progresso
 
@@ -142,19 +139,23 @@ O MySQL legado aceita `NULL` em `habitos_concluidos.habito_id`, apesar do mapeam
 
 | Evidência | Consequência |
 | --- | --- |
-| Uma V2 de teste acrescentou `revisao INT NULL` em `habitos` e `notificacoes`. Os dois históricos registraram sucesso em 1 e 2. No reinício, os dois serviços falharam com “Estrutura incompatível com V1”. | As configurações de [hábitos](Back-end/habito-service/src/main/java/com/example/habito_service/config/SchemaMigrationConfig.java) e [notificações](Back-end/notification-service/src/main/java/com/example/notification_service/config/SchemaMigrationConfig.java) comparam o resultado de `SHOW CREATE TABLE` com o SQL da V1 antes de cada migração. Isso bloqueia o reinício após expandir qualquer tabela existente. |
-| Um banco contendo só uma tabela alheia recebeu quatro tabelas de domínio e os dois históricos. A tabela inicial permaneceu. | A ausência de tabelas próprias é tratada como banco novo mesmo quando a conexão aponta para uma base desconhecida. |
-| Na conexão de [stack.mjs](infra/tests/stack.mjs), dois valores `DATETIME(6)` com frações `.123456` e `.123999` viraram o mesmo instante em milissegundos. | O teste anterior não detecta perda dos três últimos dígitos. Esse ensaio mede a precisão da leitura e não demonstra perda de dados no banco. |
+| Uma V2 de teste acrescentou `revisao INT NULL` em `habitos` e `notificacoes`. Os dois históricos registraram sucesso em 1 e 2. No reinício, os dois serviços falharam com “Estrutura incompatível com V1”. | As configurações de [hábitos](Back-end/habito-service/src/main/java/com/example/habito_service/config/SchemaMigrationConfig.java) e [notificações](Back-end/notification-service/src/main/java/com/example/notification_service/config/SchemaMigrationConfig.java) comparavam o resultado de `SHOW CREATE TABLE` com o SQL da V1 antes de cada migração. Isso bloqueava o reinício após expandir qualquer tabela existente. |
+| Um banco contendo só uma tabela alheia recebeu quatro tabelas de domínio e os dois históricos. A tabela inicial permaneceu. | A ausência de tabelas próprias era tratada como banco novo mesmo quando a conexão aponta para uma base desconhecida. |
+| Na conexão de [stack.mjs](infra/tests/stack.mjs), dois valores `DATETIME(6)` com frações `.123456` e `.123999` viraram o mesmo instante em milissegundos. | O teste anterior não detectava perda dos três últimos dígitos. Esse ensaio mede a precisão da leitura e não demonstra perda de dados no banco. |
 
-**Trabalho pendente antes da primeira mudança de esquema**
+**Correções de 3A.1**
 
-1. [ ] **Validar o destino antes de escrever.** Sem histórico próprio, distinguir banco vazio, tabelas reconhecidas do outro serviço, legado completo e estrutura desconhecida ou parcial. Recusar estruturas desconhecidas ou parciais antes de criar um histórico. Restringir a criação automática da linha de base 0 aos destinos reconhecidos. Preservar a inicialização simultânea e a independência das versões.
-2. [ ] **Validar conforme a versão instalada.** Para legado, comparar metadados com a estrutura reconhecida. Com histórico, validar versões, checksums e falhas pelo Flyway e conferir a estrutura correspondente à versão efetivamente aplicada, antes e depois de migrar. Comparar tipos, precisão, nulabilidade, valores padrão, enums, collation, chaves, ordem das colunas nos índices e vínculos. Não depender da formatação de SQL nem ignorar divergências em bancos já versionados.
-3. [ ] **Testar avanço e retorno.** Em [migrations.mjs](infra/tests/migrations.mjs), trocar a expectativa fixa de uma única migração SQL pela sequência esperada por serviço. Usar V2 exclusiva do teste. Cobrir banco novo e legado, apenas um serviço em V2 de cada vez e ambos em V2. Reiniciar duas vezes, conferir históricos inalterados e testar leitura e escrita com a versão anterior compatível. O retorno a `d966de4` sobre V1 não demonstra que `ce155cb` funciona sobre V2. Publicar primeiro a versão que tolera a expansão e verificar a reversão antes de publicar a alteração.
-4. [ ] **Verificar os dados no MySQL.** Comparar UUIDs e vínculos por bytes, datas com seis casas decimais, valores, nulos e contagens com vários usuários, hábitos e dias. Testar duplicidade e vínculos inexistentes antes da migração, depois dela e após reiniciar. Conferir separadamente os registros com `habito_id IS NULL` antes de propor qualquer correção.
-5. [ ] **Ensaiar recuperação.** Simular tabela própria ausente, histórico com falha, checksum divergente e interrupção entre comandos de uma migração. Verificar que nenhum serviço prossegue sobre estrutura inconsistente. Restaurar uma cópia descartável e comparar dados e históricos. Documentar a retomada sem apagar o histórico.
+1. [x] Serializar a validação e a migração com `GET_LOCK` por banco. Conferir os conjuntos de tabelas antes de criar históricos e restringir a linha de base 0 aos destinos reconhecidos.
+2. [x] Comparar os metadados do MySQL com o contrato da versão instalada antes e depois da migração. Conferir tipos, precisão, nulos, padrões, enumerações, collation, índices ordenados e relacionamentos. Cada serviço valida o próprio histórico com Flyway. O outro deve preservar a estrutura da V1 e ter histórico sem falha se já estiver versionado.
+3. [x] Ensaiar V1 nas duas ordens, V2 de teste em cada serviço separadamente e depois nos dois. Voltar aos binários de `d966de4` para cadastrar e autenticar uma conta, criar e consultar um hábito e gravar a notificação. Conferir dados e históricos após dois reinícios dos serviços atualizados. A versão `ce155cb` continua incompatível com essa expansão.
+4. [x] Conferir duas contas, dois hábitos, cinco registros diários e duas notificações, com UUIDs binários, datas até microssegundos e valores nulos. Preservar o registro sem hábito. Repetir as verificações de unicidade e de vínculos inexistentes após migração e reinício.
+5. [x] Recusar destino desconhecido, legado alterado, tabela ausente, checksum divergente e histórico com falha. Interromper a V2 após o primeiro DDL, restaurar o backup em outro banco descartável e comparar dados e históricos.
 
-**Aceite** — o ensaio automatizado deve falhar com o comportamento de `ce155cb` e passar com a correção, nos dois serviços. Manter a suíte de V1 e os fluxos locais. A correção de edição de hábitos sem alteração de tabelas independe da V2. A persistência de metas históricas e a identificação de eventos dependem desse aceite.
+**Validação de 15/12/2026** — [suíte de migrações](infra/tests/migrations.mjs) completa em contêineres locais, com dados sintéticos. A V2 de ensaio acrescenta `revisao INT NULL` em hábitos e notificações. Uma interrupção após o primeiro comando deixou a coluna criada e uma falha no histórico. Os dois serviços recusaram a inicialização. A restauração em outro banco preservou os dados e os dois históricos. Os arquivos SQL da V1 permaneceram idênticos aos de `ce155cb`.
+
+**Regressão local** — após recompilar os dois serviços, passaram os seis testes Java, incluindo os dois com Testcontainers. Os comandos `npm test` e `npm test -- --local` em `infra` confirmaram os fluxos HTTP, a edição em duas abas, a interface em desktop e celular e a recuperação de notificações. As suítes Docker foram executadas em sequência. Lint e build do frontend passaram. O lint emitiu um aviso de dados desatualizados de `baseline-browser-mapping`.
+
+**Próxima expansão** — publicar primeiro a versão compatível e repetir o [ensaio de retorno e restauração](README.md#migrações-mysql) com os binários e contratos da entrega. Preservar as migrações já aplicadas.
 
 #### 3B. Corrigir edição e registro diário em entregas separadas
 
@@ -186,11 +187,11 @@ Repetir conclusão e reversão com `SIM_NAO`. Testar 1 de 3 para conferir o valo
 
 ### 5. Tornar as notificações recuperáveis
 
-**Ordem revista** — antecipar o contrato mínimo de evento, a seleção da fila de entrega e a recuperação do consumidor descrita em 1B. Concluir os demais itens após a etapa 4.
+**Ordem de implantação** — atualizar o consumidor antes do produtor. Os demais itens ficam após a etapa 4.
 
-- [ ] Documentar e testar o JSON de `HabitoEvent` entre produtor e consumidor. O produtor envia `CRIADO`, `ATUALIZADO` e `DELETADO`. O consumidor reconhece também `CONCLUIDO`, mas o fluxo de conclusão atual não publica esse evento. A entrega observada no código é a caixa de notificações interna.
-- [ ] Usar o mapa de 1B para escolher a fila de entrega. Conferir consumidores externos e mensagens pendentes antes de remover vínculos. Testar o JSON antigo e o novo com o consumidor atualizado. O formato antigo carece de identificador de evento. Drenar a fila legada antes de exigir esse campo.
-- [ ] Publicar primeiro o consumidor compatível. Persistir notificação e identificador único do evento na mesma transação. Propagar falhas de gravação ao listener, limitar tentativas e encaminhar falhas persistentes para uma fila de erros.
+- [x] Documentar o [contrato de eventos](Back-end/README.md#integração-com-rabbitmq) e testar a leitura do JSON antigo e da versão 1. A fila ativa continua sendo `habito.criado.listener.queue`. O produtor envia `CRIADO`, `ATUALIZADO` e `DELETADO`. A conclusão diária ainda não publica evento.
+- [x] Usar o UUID do evento como chave primária da notificação. Propagar falhas, limitar tentativas e confirmar a publicação na fila de erros. Testar reentrega sem sobrescrever a leitura, evento inválido e reprocessamento. No formato antigo, o ID derivado não distingue dois eventos de conteúdo idêntico.
+- [ ] Conferir consumidores externos e mensagens pendentes antes de remover vínculos das outras filas. Drenar a fila legada antes de exigir ID no consumidor.
 - [ ] Depois, no produtor, gravar o evento com versão e ID estável na transação do hábito (outbox). Só marcar como enviado após confirmação do broker e verificação do roteamento. Medir quantidade e idade dos eventos pendentes. Ensaiar a retomada após reinício.
 - [ ] Separar persistência e leitura do controlador. O campo `notificacaoAtiva` existe apenas no frontend. Se a preferência for adotada, incluir uma migração própria, mapear entrada e resposta e testar a opção ao criar, editar e excluir. Corrigir o texto “Receba lembretes” de acordo com a entrega disponível.
 
