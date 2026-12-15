@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 public class HabitoEvent {
+    private UUID eventoId;
+    private Integer versao;
     private UUID habitoId;
     private String nome;
     private String userEmail;
@@ -21,6 +23,8 @@ public class HabitoEvent {
 
 
     public HabitoEvent(UUID habitoId, String nome, String userEmail, UUID usuarioId, String evento, LocalDateTime timestamp) {
+        this.eventoId = UUID.randomUUID();
+        this.versao = 1;
         this.habitoId = habitoId;
         this.nome = nome;
         this.userEmail = userEmail;
@@ -38,6 +42,11 @@ public class HabitoEvent {
     }
 
     // --- Getters e Setters (Omitidos para brevidade, mas devem estar presentes no arquivo completo) ---
+    public UUID getEventoId() { return eventoId; }
+    public void setEventoId(UUID eventoId) { this.eventoId = eventoId; }
+    public Integer getVersao() { return versao; }
+    public void setVersao(Integer versao) { this.versao = versao; }
+
     public UUID getHabitoId() {
         return habitoId;
     }

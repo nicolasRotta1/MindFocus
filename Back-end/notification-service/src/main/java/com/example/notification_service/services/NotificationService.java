@@ -1,48 +1,56 @@
 package com.example.notification_service.services;
 
+import java.nio.charset.StandardCharsets;
+import java.util.Set;
 import java.util.UUID;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import jakarta.persistence.EntityManager;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.example.notification_service.dto.HabitoEvent;
 import com.example.notification_service.models.Notificacao;
 import com.example.notification_service.repositories.NotificacaoRepository;
 
 @Service
-/* Serviço de notificações: processa eventos e grava no banco. */
 public class NotificationService {
 
-    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private static final Set<String> TIPOS = Set.of("CRIADO", "ATUALIZADO", "DELETADO", "CONCLUIDO");
     private final NotificacaoRepository notificacaoRepository;
+    private final EntityManager entityManager;
 
-    public NotificationService(NotificacaoRepository notificacaoRepository) {
+    public NotificationService(NotificacaoRepository notificacaoRepository, EntityManager entityManager) {
         this.notificacaoRepository = notificacaoRepository;
+        this.entityManager = entityManager;
     }
 
+    @Transactional
     public void processarEvento(HabitoEvent event) {
-        if (event == null || event.getEvento() == null) {
-            log.warn("Evento inválido ou nulo recebido. Ignorando.");
-            return;
+        if (event == null || event.getUsuarioId() == null || event.getHabitoId() == null
+                || event.getEvento() == null || !TIPOS.contains(event.getEvento())
+                || event.getNome() == null || event.getNome().isBlank() || event.getTimestamp() == null) {
+            throw new IllegalArgumentException("Evento de hábito inválido");
         }
 
-        log.info("Processando evento: {} | Hábito: {}",
-                event.getEvento(), event.getNome());
+        UUID id = identificador(event);
+        if (notificacaoRepository.existsById(id)) return;
 
-        String titulo = gerarTitulo(event);
-        String mensagem = gerarMensagem(event);
+        // A PK garante unicidade mesmo com consumidores concorrentes. Não fazer merge:
+        // uma reentrega não pode sobrescrever o estado de leitura da notificação.
+        entityManager.persist(new Notificacao(id, event.getUsuarioId(), gerarTitulo(event),
+                gerarMensagem(event), event.getEvento()));
+    }
 
-        // grava notificação
-        try {
-            Notificacao n = new Notificacao(event.getUsuarioId(), titulo, mensagem, event.getEvento());
-            notificacaoRepository.save(n);
-            log.info("Notificação persistida: {}", n);
-        } catch (Exception e) {
-            log.error("Falha ao persistir notificação para usuário {}: {}", event.getUsuarioId(), e.getMessage());
+    private UUID identificador(HabitoEvent event) {
+        if (event.getVersao() == null && event.getEventoId() == null) {
+            String legado = String.join("|", "legado", event.getUsuarioId().toString(),
+                    event.getHabitoId().toString(), event.getEvento(), event.getTimestamp().toString(), event.getNome());
+            return UUID.nameUUIDFromBytes(legado.getBytes(StandardCharsets.UTF_8));
         }
-
-        enviarPushNotification(event.getUsuarioId(), titulo, mensagem);
+        if (!Integer.valueOf(1).equals(event.getVersao()) || event.getEventoId() == null) {
+            throw new IllegalArgumentException("Versão ou identificador do evento inválido");
+        }
+        return event.getEventoId();
     }
 
     private String gerarTitulo(HabitoEvent event) {
@@ -73,9 +81,5 @@ public class NotificationService {
             default ->
                     String.format("Algo aconteceu com seu hábito: %s", nomeHabito);
         };
-    }
-
-    private void enviarPushNotification(UUID usuarioId, String titulo, @SuppressWarnings("unused") String mensagem) {
-        log.info("PUSH ENVIADO → Usuário: {} | Título: {}", usuarioId, titulo);
     }
 }

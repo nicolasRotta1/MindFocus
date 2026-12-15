@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { queueStatus, withStack } from './stack.mjs'
+import { checkRecovery } from './recovery.mjs'
 import { measure } from './metrics.mjs'
 
 const habitPort = process.env.TEST_HABITO_PORT || 18080
@@ -360,4 +361,5 @@ await withStack(async (frontend, database) => {
   } finally {
     await browser.close()
   }
+  await checkRecovery(database)
 })

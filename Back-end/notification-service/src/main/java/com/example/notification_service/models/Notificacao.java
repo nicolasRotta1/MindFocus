@@ -10,9 +10,8 @@ import java.util.UUID;
 public class Notificacao {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     @Column(columnDefinition = "BINARY(16)")
-    private UUID id;
+    private UUID id = UUID.randomUUID();
 
     @Column(nullable = false)
     private UUID usuarioId;
@@ -36,7 +35,8 @@ public class Notificacao {
     // Construtores
     public Notificacao() {}
 
-    public Notificacao(UUID usuarioId, String titulo, String mensagem, String tipo) {
+    public Notificacao(UUID eventoId, UUID usuarioId, String titulo, String mensagem, String tipo) {
+        this.id = eventoId;
         this.usuarioId = usuarioId;
         this.titulo = titulo;
         this.mensagem = mensagem;

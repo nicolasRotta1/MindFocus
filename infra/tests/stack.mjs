@@ -16,6 +16,24 @@ export function compose(...args) {
   }).trim()
 }
 
+// A API de gestão pertence apenas ao broker descartável, em porta aleatória de loopback.
+export function brokerClient() {
+  const base = 'http://' + compose('port', 'rabbitmq', '15672') + '/api/'
+  return async (path, body) => {
+    const response = await fetch(base + path, {
+      method: 'POST',
+      headers: {
+        Authorization: 'Basic ' + Buffer.from('focus_test:' + secret).toString('base64'),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok) throw new Error('RabbitMQ HTTP ' + response.status)
+    return response.json()
+  }
+}
+
 export function queueStatus() {
   const output = compose('exec', '-T', 'rabbitmq', 'rabbitmqctl', '-q', 'list_queues',
     'name', 'messages_ready', 'messages_unacknowledged', 'consumers')

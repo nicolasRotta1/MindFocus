@@ -11,6 +11,8 @@ import java.util.UUID;
 public class HabitoEvent implements Serializable {
     private static final long serialVersionUID = 1L;
 
+    private UUID eventoId;
+    private Integer versao;
     private UUID habitoId;
     private String nome;
     private String userEmail;
@@ -23,6 +25,8 @@ public class HabitoEvent implements Serializable {
     }
 
     public HabitoEvent(UUID habitoId, String nome, String userEmail, UUID usuarioId, String evento, LocalDateTime timestamp) {
+        this.eventoId = UUID.randomUUID();
+        this.versao = 1;
         this.habitoId = habitoId;
         this.nome = nome;
         this.userEmail = userEmail;
@@ -32,6 +36,11 @@ public class HabitoEvent implements Serializable {
     }
 
     // Getters e Setters
+    public UUID getEventoId() { return eventoId; }
+    public void setEventoId(UUID eventoId) { this.eventoId = eventoId; }
+    public Integer getVersao() { return versao; }
+    public void setVersao(Integer versao) { this.versao = versao; }
+
     public UUID getHabitoId() {
         return habitoId;
     }

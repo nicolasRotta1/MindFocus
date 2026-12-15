@@ -218,14 +218,10 @@ RABBITMQ_PASSWORD=
 
 # Integração com RabbitMQ
 
-Ao concluir um hábito, um evento JSON é enviado:
+O produtor publica `CRIADO`, `ATUALIZADO` e `DELETADO` no exchange `mindfocus.event.exchange`. A fila de entrega é `habito.criado.listener.queue`, ligada pela chave `habito.criado`. O consumidor também entende `CONCLUIDO`. A conclusão diária ainda não publica evento.
 
-```json
-{
-  "idHabito": "uuid",
-  "idUsuario": "uuid",
-  "dataConclusao": "2025-01-20"
-}
-```
+O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habitoId`, `usuarioId`, `nome`, `userEmail` opcional, `evento` e `timestamp` local. Implante primeiro o consumidor compatível. A gravação da notificação interna usa o UUID do evento como chave primária. Reentregas mantêm o estado de leitura. Mensagens antigas sem versão nem ID usam um UUID calculado a partir de usuário, hábito, ação, instante e nome. Dois eventos legados idênticos são indistinguíveis. A regra só vale para mensagens processadas pelo novo consumidor.
 
-O `notification-service` recebe esse evento e envia notificações.
+Após três tentativas de processamento, o listener envia a mensagem à fila durável `habito.criado.listener.queue.errors`. Ele exige confirmação de publicação e roteamento antes de liberar a entrega original. Para reprocessar, corrija a causa, confira a versão e republique na fila de entrega preservando o ID. Confirme a gravação antes de retirar a cópia da fila de erros. O [teste de recuperação](../infra/tests/recovery.mjs) usa apenas o broker descartável.
+
+Ainda pode haver perda antes da publicação se o broker estiver indisponível. A etapa 5 prevê uma outbox transacional no produtor e a revisão das outras filas antes de remover vínculos.
