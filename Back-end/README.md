@@ -224,4 +224,4 @@ O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habi
 
 Após três tentativas de processamento, o listener envia a mensagem à fila durável `habito.criado.listener.queue.errors`. Ele exige confirmação de publicação e roteamento antes de liberar a entrega original. Para reprocessar, corrija a causa, confira a versão e republique na fila de entrega preservando o ID. Confirme a gravação antes de retirar a cópia da fila de erros. O [teste de recuperação](../infra/tests/recovery.mjs) usa apenas o broker descartável.
 
-Ainda pode haver perda antes da publicação se o broker estiver indisponível. A etapa 5 prevê uma outbox transacional no produtor e a revisão das outras filas antes de remover vínculos.
+Se o broker estiver indisponível durante a publicação, o hábito pode ser salvo sem gerar a notificação. O projeto acadêmico aceita essa limitação. A etapa 5 prioriza a fila utilizada na demonstração e a coerência da interface. Uma outbox transacional fica como extensão opcional.
