@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import './newhabitmodal.css';
 import { createHabit, updateHabit } from '../../Services/HabitsService';
+import { errorMessage } from '../../config/api';
 import type { HabitRequest, HabitResponse, HabitType, HabitFrequency } from '../../Types';
 
 interface Props {
@@ -23,8 +24,8 @@ export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null
   useEffect(() => {
     if (editing) {
       setNome(editing.nome ?? '');
-      setTipo((editing.tipo as HabitType) ?? 'SIM_NAO');
-      setFrequencia((editing.frequencia as HabitFrequency) ?? 'DIARIO');
+      setTipo(editing.tipo);
+      setFrequencia(editing.frequencia);
       setNotificacaoAtiva(editing.notificacaoAtiva ?? true);
       setMetaValor(editing.metaValor ?? '');
       setUnidade(editing.unidade ?? '');
@@ -49,13 +50,9 @@ export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null
       nome,
       tipo,
       frequencia,
-      notificacaoAtiva,
-      concluido: false,
-      progresso: 0,
-      status: 'PENDENTE',
       ...(tipo === 'QUANTITATIVO' && {
-        metaValor: metaValor === '' ? undefined : Number(metaValor),
-        unidade: unidade || undefined,
+        metaValor: Number(metaValor),
+        unidade: unidade.trim(),
       }),
     };
 
@@ -71,8 +68,7 @@ export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null
       onSaved?.(result);
       onClose();
     } catch (err) {
-      console.error('Erro ao salvar hábito', err);
-      alert('Erro ao salvar hábito. Confira o console.');
+      alert(errorMessage(err, 'Erro ao salvar hábito.'));
     } finally {
       setSaving(false);
     }
@@ -159,6 +155,8 @@ export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null
                 value={metaValor}
                 onChange={(e) => setMetaValor(e.target.value)}
                 placeholder="Ex: 5"
+                required
+                min="0.1"
                 step="0.1"
               />
 

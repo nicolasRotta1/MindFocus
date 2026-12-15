@@ -1,9 +1,11 @@
 package com.example.habito_service.models;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import com.example.habito_service.enums.FrequenciaHabito;
@@ -27,6 +29,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
 @Entity
+@DynamicUpdate
 @Table(name = "habitos")
 public class Habito {
 
@@ -172,6 +175,26 @@ public class Habito {
 
     public void setProgresso(Integer progresso) {
         this.progresso = progresso;
+    }
+
+    public void recalcularProgresso(LocalDate dia) {
+        HabitoConcluido registro = concluidoList.stream()
+                .filter(item -> dia.equals(item.getDate()))
+                .findFirst().orElse(null);
+        if (registro == null || tipo == TipoHabito.SIM_NAO) {
+            setConcluido(registro != null);
+            return;
+        }
+        atualizarProgressoQuantitativo(registro.getValor());
+    }
+
+    public void atualizarProgressoQuantitativo(Double valor) {
+        if (valor == null || valor <= 0 || metaValor == null || metaValor <= 0) {
+            setConcluido(false);
+            return;
+        }
+        setConcluido(valor >= metaValor);
+        if (!concluido) progresso = (int) Math.round(valor / metaValor * 100);
     }
 
     public Double getMetaValor() {

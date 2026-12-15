@@ -97,6 +97,7 @@ async function checkHttp() {
   for (const response of results) await response.body.cancel()
   await api(profile, token, user, 'PUT', 200, await currentRevision(token))
   await api('/habitos', token, { nome: '' }, 'POST', 400)
+  await api('/habitos', token, { nome: 'Ler', tipo: 'QUANTITATIVO' }, 'POST', 400)
   const habit = await createHabit(token, 'Leitura')
   assert.deepEqual(habit, {
     id: habit.id, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
@@ -113,6 +114,13 @@ async function checkHttp() {
     habitoId: habit.id, nomeHabito: habit.nome, streakAtual: 1, concluidoHoje: true,
     totalConclusoes: 1, concluidasEsteMes: 1, historico: [data], dataConsulta: data,
   })
+  const renamed = await api(path, token, {
+    nome: 'Ler', concluido: false, progresso: 0, status: 'PENDENTE',
+  }, 'PUT')
+  assert.equal(renamed.nome, 'Ler')
+  assert.equal(renamed.concluido, true)
+  assert.equal(renamed.progresso, 100)
+  assert.equal(renamed.status, 'CONCLUIDO')
   console.log('HTTP: cadastro, login, perfil, validação, criação, conclusão, estatísticas e histórico OK')
   return token
 }
@@ -154,6 +162,81 @@ async function checkBrowser(page, frontend) {
   await page.waitForLoadState('networkidle')
   assert.equal(await page.locator('.history-stat-value').first().textContent(), '1')
   console.log('Navegador: cadastro, login, criação, conclusão, recarga e histórico OK')
+}
+
+async function checkHabitEdit(page, frontend, database) {
+  const token = await login(email)
+  await page.goto(frontend + '/dashboard')
+  await page.getByRole('button', { name: 'Adicionar hábito' }).click()
+  await page.fill('#habit-name', 'Ler')
+  await page.getByRole('tab', { name: 'Quantitativo' }).click()
+  await page.fill('#habit-meta', '10')
+  await page.fill('#habit-unidade', 'páginas')
+  await page.getByRole('button', { name: 'Salvar Hábito' }).click()
+  const card = page.getByRole('article').filter({ hasText: 'Ler' })
+  await card.waitFor()
+  const [habit] = await api('/habitos?nome=Ler', token)
+  const path = '/habitos/' + habit.id
+
+  for (const valor of [4, 10]) {
+    const progresso = valor * 10
+    const concluido = valor === 10
+    const status = concluido ? 'CONCLUIDO' : 'PENDENTE'
+    const nome = concluido ? 'Ler um capítulo' : 'Ler um livro'
+    await card.getByRole('button', { name: 'Registrar Progresso' }).click()
+    await card.getByRole('spinbutton').fill(String(valor))
+    await card.getByRole('button', { name: 'Confirmar' }).click()
+    await card.getByText(progresso + '%', { exact: true }).waitFor()
+    const { dataConsulta } = await api(path + '/stats', token)
+    const readRows = async () => {
+      const [rows] = await database.execute(
+        'SELECT BIN_TO_UUID(c.id) AS id, c.valor, h.progresso, h.status, h.concluido + 0 AS concluido ' +
+        'FROM mindfocus_test.habitos h JOIN mindfocus_test.habitos_concluidos c ON c.habito_id = h.id ' +
+        'WHERE h.id = UUID_TO_BIN(?) AND c.date = ?', [habit.id, dataConsulta])
+      return rows
+    }
+    const before = await readRows()
+    assert.equal(before.length, 1)
+    assert.deepEqual(before[0], { id: before[0].id, valor, progresso, status, concluido: Number(concluido) })
+
+    await card.getByTitle('Editar').click()
+    await page.fill('#habit-name', nome)
+    const save = page.waitForResponse(r => r.request().method() === 'PUT' && r.url().endsWith('/api' + path))
+    await page.getByRole('button', { name: 'Salvar alterações' }).click()
+    const response = await save
+    assert.equal(response.status(), 200)
+    const config = { nome, tipo: 'QUANTITATIVO', frequencia: 'DIARIO', metaValor: 10, unidade: 'páginas' }
+    assert.deepEqual(response.request().postDataJSON(), config)
+    await card.getByRole('heading', { name: nome }).waitFor()
+    await page.reload()
+    await card.getByRole('heading', { name: nome }).waitFor()
+    assert.equal(await card.locator('.mf-quant-value').innerText(), valor + ' páginas')
+    assert.equal(await card.locator('.mf-quant-meta').innerText(), '/ 10 páginas')
+    assert.equal(await card.locator('.mf-quant-percent').innerText(), progresso + '%')
+    await card.getByRole('button', { name: concluido ? 'Desregistrar' : 'Registrar Progresso' }).waitFor()
+    const saved = await api(path, token)
+    assert.deepEqual(saved, { ...habit, ...config, progresso, status, concluido, atualizadoEm: saved.atualizadoEm })
+    const history = await api(path + '/historico-progresso?de=' + dataConsulta + '&ate=' + dataConsulta, token)
+    assert.deepEqual(history.historico, [{ data: dataConsulta, valor, progresso }])
+    assert.deepEqual(await readRows(), before)
+  }
+  await api(path, token, { nome: 'Ler', metaValor: 0 }, 'PUT', 400)
+  await api(path, token, { nome: 'Ler', metaValor: 20, unidade: 'minutos', frequencia: 'SEMANAL' }, 'PUT')
+  const current = await api(path, token)
+  assert.equal(current.metaValor, 20)
+  assert.equal(current.unidade, 'minutos')
+  assert.equal(current.frequencia, 'SEMANAL')
+  assert.equal(current.progresso, 50)
+  assert.equal(current.concluido, false)
+  assert.equal(current.status, 'PENDENTE')
+  const renamed = await api(path, token, { nome: 'Leitura' }, 'PUT')
+  assert.deepEqual(renamed, { ...current, nome: 'Leitura', atualizadoEm: renamed.atualizadoEm })
+  const simple = await api(path, token, { nome: 'Ler', tipo: 'SIM_NAO' }, 'PUT')
+  assert.equal(simple.metaValor, undefined)
+  assert.equal(simple.unidade, undefined)
+  assert.equal(simple.concluido, true)
+  await api(path, token, undefined, 'DELETE', 204)
+  console.log('Edição em 4/10 e 10/10: cartão após recarga, API, histórico e registro único no MySQL OK')
 }
 
 async function signIn(page, identifier) {
@@ -355,6 +438,7 @@ await withStack(async (frontend, database) => {
       if (!response.ok()) console.log(response.status(), new URL(response.url()).pathname)
     })
     await checkBrowser(page, frontend)
+    await checkHabitEdit(page, frontend, database)
     if (!process.argv.includes('--local')) await benchmark(page, frontend, database)
     await checkSession(page, frontend)
     await checkDeletion(page, frontend, database, token)

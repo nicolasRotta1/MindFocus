@@ -1,7 +1,9 @@
 package com.example.habito_service.services;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -40,10 +42,9 @@ public class HabitoService {
     // Cria e salva um novo hábito
     public HabitoResponse criarHabito(HabitoRequest dto) {
         Usuario usuario = usuarioService.buscarUsuarioLogado();
-        Habito habito = dto.toEntity(usuario);
-
-        habito.setCriadoEm(LocalDateTime.now());
-        habito.setAtualizadoEm(LocalDateTime.now());
+        Habito habito = new Habito();
+        habito.setUsuario(usuario);
+        aplicarConfiguracao(habito, dto);
 
         Habito salvo = habitoRepository.save(habito);
 
@@ -92,49 +93,51 @@ public class HabitoService {
                 .orElseThrow(() -> new HabitoNotFoundException("Hábito não encontrado para este usuário"));
     }
 
-    // Atualiza campos do hábito
+    private void aplicarConfiguracao(Habito habito, HabitoRequest dto) {
+        habito.setNome(dto.nome().strip());
+        if (dto.tipo() != null) habito.setTipo(dto.tipo());
+        if (dto.frequencia() != null) habito.setFrequencia(dto.frequencia());
+
+        if (habito.getTipo() == TipoHabito.SIM_NAO) {
+            habito.setMetaValor(null);
+            habito.setUnidade(null);
+            return;
+        }
+
+        if (dto.metaValor() != null) habito.setMetaValor(dto.metaValor());
+        if (habito.getMetaValor() == null || !Double.isFinite(habito.getMetaValor())) {
+            throw new IllegalArgumentException("Informe a meta do hábito quantitativo.");
+        }
+        if (dto.unidade() != null) {
+            habito.setUnidade(dto.unidade().isBlank() ? null : dto.unidade().strip());
+        }
+    }
+
     @Transactional
     public HabitoResponse atualizarHabito(UUID id, HabitoRequest dto) {
-        Habito habitoExistente = buscarPorId(id);
+        Habito habito = buscarPorId(id);
+        TipoHabito tipoAnterior = habito.getTipo();
+        Double metaAnterior = habito.getMetaValor();
 
-        if (dto.getNome() != null && !dto.getNome().isBlank()) {
-            habitoExistente.setNome(dto.getNome());
+        aplicarConfiguracao(habito, dto);
+        if (tipoAnterior != habito.getTipo() || !Objects.equals(metaAnterior, habito.getMetaValor())) {
+            habito.recalcularProgresso(LocalDate.now());
         }
-        if (dto.getTipo() != null) {
-            habitoExistente.setTipo(dto.getTipo());
-        }
-        if (dto.getStatus() != null) {
-            habitoExistente.setStatus(dto.getStatus());
-        }
-        if (dto.getFrequencia() != null) {
-            habitoExistente.setFrequencia(dto.getFrequencia());
-        }
-        if (dto.getConcluido() != null) {
-            habitoExistente.setConcluido(dto.getConcluido());
-            if (dto.getConcluido()) {
-                habitoExistente.setStatus(StatusHabito.CONCLUIDO);
-                habitoExistente.setProgresso(100);
-            }
-        }
-        if (dto.getProgresso() != null) {
-            habitoExistente.setProgresso(dto.getProgresso());
-        }
-
-        habitoExistente.setAtualizadoEm(LocalDateTime.now());
+        habitoRepository.flush();
 
         // Criar evento de atualização
         HabitoEvent event = new HabitoEvent(
-                habitoExistente.getId(),
-                habitoExistente.getNome(),
-                habitoExistente.getUsuario().getEmail(),
-                habitoExistente.getUsuario().getId(),
+                habito.getId(),
+                habito.getNome(),
+                habito.getUsuario().getEmail(),
+                habito.getUsuario().getId(),
                 "ATUALIZADO",
                 LocalDateTime.now()
         );
         habitoProducer.enviarHabitoCriado(event);
         habitoProducer.enviarNotificacao(event);
 
-        return HabitoResponse.fromEntity(habitoExistente);
+        return HabitoResponse.fromEntity(habito);
     }
 
     // Remove hábito do usuário

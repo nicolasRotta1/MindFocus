@@ -4,7 +4,6 @@ import {
   concludeHabit,
   unconcludeHabit,
   deleteHabit,
-  updateHabit,
   getDashboardUsuario,
   getDashboardHistory,
   getHabitStats,
@@ -129,15 +128,6 @@ export default function Dashboard() {
     }
   };
 
-  const handlePause = async (id: number | string) => {
-    try {
-      await updateHabit(id, { status: 'ATRASADO' });
-      await load();
-    } catch (err) {
-      alert(errorMessage(err, 'Erro ao pausar hábito.'));
-    }
-  };
-
   const handleDelete = async (id: number | string) => {
     if (!confirm('Deseja realmente excluir este hábito?')) return;
     try {
@@ -203,7 +193,6 @@ export default function Dashboard() {
                         onConclude={handleConclude}
                         onUnconclude={handleUnconclude}
                         onEdit={handleEdit}
-                        onPause={handlePause}
                         onDelete={handleDelete}
                       />
                     ) : (
@@ -216,7 +205,6 @@ export default function Dashboard() {
                         onConclude={handleConclude}
                         onUnconclude={handleUnconclude}
                         onEdit={handleEdit}
-                        onPause={handlePause}
                         onDelete={handleDelete}
                       />
                     )

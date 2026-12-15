@@ -10,7 +10,6 @@ interface Props extends HabitResponse {
   onConclude?: (id: string | number) => Promise<void>;
   onUnconclude?: (id: string | number) => Promise<void>;
   onEdit?: (habit: HabitResponse) => void;
-  onPause?: (id: string | number) => Promise<void>;
   onDelete?: (id: string | number) => Promise<void>;
 }
 

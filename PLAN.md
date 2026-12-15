@@ -2,14 +2,14 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Próxima entrega — 3B.1.** Editar o nome de um hábito sem perder o progresso do dia. Depois, unificar o registro diário, reduzir consultas e finalizar a demonstração.
+**Próxima entrega — 3B.2.** Unificar o registro diário em uma operação transacional e exibir o valor salvo no cartão. Depois, revisar o histórico, reduzir consultas e finalizar a demonstração.
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
 | 1A e 1B | Concluídas | Testes locais repetíveis e medições de referência |
 | 2 | Concluída | Sessão e perfil coerentes entre API e interface |
 | 3A | Concluída | Flyway cria as tabelas e permite reiniciar com o mesmo banco |
-| 3B | Próxima | Edição, conclusão, correção e histórico consistentes |
+| 3B | Em andamento | Edição preserva o dia. Faltam unificar o registro e revisar o histórico |
 | 4 | Planejada | Dashboard e rotina sem consultas individuais por hábito |
 | 5 | Parcial | Notificações internas com fluxo simples de demonstrar |
 | 6 | Planejada | Interface revisada e roteiro de apresentação reproduzível |
@@ -65,8 +65,9 @@ Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável.
 
 #### 3B.1. Preservar o dia ao editar
 
-- [ ] Separar os campos editáveis do estado diário. O [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) envia progresso zero ao editar e `HabitoRequest` atribui padrões a campos omitidos. Corrigir o envio e o mapeamento de meta e unidade nos dois lados.
-- [ ] Registrar 4 de 10, renomear o hábito e recarregar a página. Verificar no banco, na API e no cartão que permanecem o valor 4, os 40% e um único registro. Repetir com o hábito concluído.
+- [x] Separar os campos editáveis do estado diário no [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) e na [API](Back-end/README.md#hábitos). Para renomear, basta enviar o nome no PUT. A criação usa os padrões da entidade. A edição preserva os campos omitidos e ignora tentativas de definir progresso, conclusão ou status.
+- [x] Salvar meta e unidade. A meta quantitativa deve ser positiva. Ao mudar a meta ou o tipo, recalcular o dia com o registro existente. Ao trocar para `SIM_NAO`, remover meta e unidade. O histórico ainda interpreta registros passados com a configuração atual até a 3B.3.
+- [x] Verificar nos [testes integrados](infra/tests/flows.mjs) que renomear e recarregar mantém 4 de 10 (40%) e depois 10 de 10 (100%) no cartão, na API e no histórico. Confirmar no MySQL um único registro com o mesmo ID e valor antes e depois de cada edição.
 
 #### 3B.2. Unificar o registro diário
 
@@ -116,6 +117,8 @@ Testar cliques repetidos, valor 1 de 3 e falha de gravação. Após recarregar, 
 - [ ] Ensaiar a apresentação com uma base nova. Subir pelo Compose, cadastrar uma conta, criar um hábito diário, registrar progresso parcial, editar, concluir, consultar o histórico, ler a notificação e sair. Recarregar uma rota privada pelo Nginx durante o ensaio.
 
 ## Verificação e entrega
+
+**Validação local da 3B.1 em 15/12/2026** — passaram os seis testes Java, lint, build, o teste de reinício com Flyway e os fluxos HTTP e Chrome nos perfis `default` e `docker`. A edição preservou o registro parcial e o concluído. A API também preservou a conclusão de um hábito `SIM_NAO` ao receber o antigo pedido de edição com progresso zero. As medições do dashboard e da rotina coincidiram com a referência de 1B.
 
 **Validação local da 3A simplificada em 15/12/2026** — passaram os seis testes Java, incluindo dois com Testcontainers, o teste de criação e reinício do MySQL e os fluxos de navegador nos perfis `docker` e `default`. Lint e build passaram, com aviso de dados desatualizados do pacote `baseline-browser-mapping`. Os testes usaram ambientes descartáveis e deixaram o banco de desenvolvimento intacto.
 

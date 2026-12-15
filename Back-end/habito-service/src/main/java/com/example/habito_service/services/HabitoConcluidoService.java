@@ -227,14 +227,7 @@ public class HabitoConcluidoService {
             return habito;
         }
 
-        Double meta = habito.getMetaValor();
-        int progresso = 0;
-        if (meta != null && meta > 0 && valor != null) {
-            progresso = (int) Math.min(100, Math.round((valor / meta) * 100));
-        }
-
-        habito.setProgresso(progresso);
-        if (progresso == 100) habito.setConcluido(true);
+        habito.atualizarProgressoQuantitativo(valor);
         return habitoRepository.save(habito);
     }
 

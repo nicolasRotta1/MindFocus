@@ -34,7 +34,7 @@ export const createHabit = async (payload: HabitRequest): Promise<HabitResponse>
   return data;
 };
 
-export const updateHabit = async (id: number | string, payload: Partial<HabitRequest>): Promise<HabitResponse> => {
+export const updateHabit = async (id: string, payload: HabitRequest): Promise<HabitResponse> => {
   const { data } = await api.put(`${API_ENDPOINTS.HABITO.BASE}/${id}`, payload);
   return data;
 };

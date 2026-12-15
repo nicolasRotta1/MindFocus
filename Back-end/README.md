@@ -66,7 +66,17 @@ As respostas de validação incluem mensagens por campo. Nos demais erros, `erro
 }
 ```
 
-`GET /api/habitos` lista os hábitos do usuário. Em `/api/habitos/{id}`, use GET para consultar, PUT para editar e DELETE para remover. O PUT atual pode redefinir campos omitidos. A correção do progresso na edição está planejada na etapa 3B.
+`GET /api/habitos` lista os hábitos do usuário. Em `/api/habitos/{id}`, use GET para consultar, PUT para editar e DELETE para remover.
+
+O POST e o PUT recebem `nome` (obrigatório), `tipo`, `frequencia`, `metaValor` e `unidade`. O servidor ignora `progresso`, `concluido` e `status` enviados nessas duas operações. Um hábito novo começa pendente, com progresso zero. Na criação, o tipo padrão é `SIM_NAO` e a frequência padrão é `DIARIO`.
+
+Para renomear, basta enviar `{"nome":"Ler um livro"}` no PUT. Os campos omitidos são preservados. Se já houver 4 de 10 páginas registradas hoje, o cartão continuará mostrando 4 páginas e 40%.
+
+Hábitos quantitativos precisam de uma meta positiva. A unidade é opcional. Para removê-la, envie uma string vazia. Ao mudar a meta ou o tipo, o serviço recalcula o progresso de hoje a partir do registro existente. Mudar para `SIM_NAO` remove a meta e a unidade e considera o dia concluído se houver registro. O histórico ainda usa a configuração atual do hábito. A etapa 3B.3 trata dessa limitação.
+
+```json
+{ "nome": "Ler um livro", "tipo": "QUANTITATIVO", "frequencia": "DIARIO", "metaValor": 10, "unidade": "páginas" }
+```
 
 ## Concluir hábito hoje
 

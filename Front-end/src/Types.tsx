@@ -5,11 +5,7 @@ export type HabitStatus = 'PENDENTE' | 'CONCLUIDO' | 'ATRASADO';
 export interface HabitRequest {
   nome: string;
   tipo: HabitType;
-  status?: HabitStatus;   
   frequencia: HabitFrequency;
-  concluido?: boolean;    
-  progresso?: number;     
-  notificacaoAtiva?: boolean;
   metaValor?: number;
   unidade?: string;
 }
