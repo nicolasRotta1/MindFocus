@@ -55,7 +55,9 @@ A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/READM
 
 # Histórico
 
-Em **Ver Histórico**, consulte o valor e a meta de cada dia. Em **Rotina**, consulte o percentual diário de hábitos concluídos. O período inicial termina em `dataConsulta`, fornecida pela API. A tela usa as datas de calendário da API mesmo quando o navegador está em outro fuso. Cada mês do período tem seu próprio calendário. O histórico individual começa, no mínimo, na data de criação do hábito.
+Em **Ver Histórico**, consulte o valor e a meta de cada dia. A seleção inicial termina em `dataConsulta` e a tela exibe apenas dias a partir da criação do hábito. Em **Rotina**, consulte o percentual diário de hábitos concluídos. A rotina abre nos últimos 31 dias, com o período informado pela API.
+
+Os filtros aceitam até 3.660 dias por consulta. Ao trocar as datas rapidamente, vale a última seleção. A tela usa as datas de calendário da API mesmo quando o navegador está em outro fuso. Cada mês do período tem seu próprio calendário.
 
 # Autenticação
 

@@ -422,26 +422,47 @@ async function dashboard(page, frontend, database, count) {
   assert.equal(rows['/api/usuarios/atual'].chamadas, 1)
   assert.equal(rows['/api/habitos'].chamadas, 1)
   assert.ok(!rows['/api/habitos/{id}/stats'] && !rows['/api/habitos/{id}/concluido-hoje'])
+  return cost(rows)
+}
+
+function cost(rows) {
+  return Object.fromEntries(Object.entries(rows).map(([path, { chamadas, selects }]) => [path, { chamadas, selects }]))
+}
+
+async function routine(page, frontend, database, count) {
+  const rows = await measure(page, database, `Abertura da rotina com ${count} ${count === 1 ? 'hábito' : 'hábitos'}`, async () => {
+    await page.goto(frontend + '/rotina')
+    await page.locator('#endDate').waitFor()
+    assert.equal(await page.locator('.history-day').count(), 31)
+  })
+  assert.equal(rows['/api/habitos/dashboard/historico'].chamadas, 1)
+  assert.ok(!rows['/api/habitos/dashboard/usuario'])
+  return cost(rows)
 }
 
 async function benchmark(page, frontend, database) {
-  await dashboard(page, frontend, database, 1)
+  const firstDashboard = await dashboard(page, frontend, database, 1)
+  const firstRoutine = await routine(page, frontend, database, 1)
   const token = await login(email)
   for (let index = 2; index <= 50; index++) {
     await createHabit(token, 'Hábito ' + String(index).padStart(2, '0'))
   }
-  await dashboard(page, frontend, database, 50)
-  await page.goto(frontend + '/rotina')
-  await page.waitForLoadState('networkidle')
+  assert.deepEqual(await dashboard(page, frontend, database, 50), firstDashboard)
+  assert.deepEqual(await routine(page, frontend, database, 50), firstRoutine)
   const end = await page.inputValue('#endDate')
   for (const days of [7, 30]) {
     const start = new Date(end)
     start.setUTCDate(start.getUTCDate() - days + 1)
-    await measure(page, database, 'Rotina com 50 hábitos em ' + days + ' dias', async () => {
+    const rows = await measure(page, database, 'Rotina com 50 hábitos em ' + days + ' dias', async () => {
       const response = page.waitForResponse('**/dashboard/historico?*')
       await page.fill('#startDate', start.toISOString().slice(0, 10))
-      assert.equal((await (await response).json()).historico.length, days)
+      const { historico } = await (await response).json()
+      assert.equal(historico.length, days)
+      assert.deepEqual(historico.at(-1), { data: end, concluidos: 1, totalHabitos: 50, percentual: 2 })
+      assert.ok(historico.slice(0, -1).every(day => day.concluidos === 0))
     })
+    const path = '/api/habitos/dashboard/historico'
+    assert.deepEqual(cost(rows), { [path]: firstRoutine[path] })
   }
 }
 

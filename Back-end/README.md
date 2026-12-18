@@ -157,6 +157,8 @@ Authorization: Bearer <token>
 
 ## Histórico de conclusão por período
 
+Os históricos de conclusão, progresso e dashboard aceitam datas ISO `AAAA-MM-DD` entre os anos 1000 e 9999. O período inclui as duas datas. A API retorna HTTP 400 para datas inválidas, ausência de uma das datas, intervalos invertidos ou consultas com mais de 3.660 dias. Para períodos maiores, divida a consulta em intervalos menores.
+
 ```
 GET /api/habitos/{habitoId}/historico?de=2025-01-01&ate=2025-01-31
 Authorization: Bearer <token>
@@ -204,6 +206,21 @@ Authorization: Bearer <token>
   "dataConsulta": "2025-01-20"
 }
 ```
+
+### Histórico do dashboard
+
+`GET /api/habitos/dashboard/historico` retorna os últimos 31 dias, incluindo hoje no fuso do serviço. A rotina usa `periodo.de` e `periodo.ate` para inicializar os filtros. Para consultar outro intervalo, envie as duas datas, como em `GET /api/habitos/dashboard/historico?de=2026-12-18&ate=2026-12-18`.
+
+```json
+{
+  "periodo": { "de": "2026-12-18", "ate": "2026-12-18" },
+  "historico": [
+    { "data": "2026-12-18", "concluidos": 1, "totalHabitos": 2, "percentual": 50 }
+  ]
+}
+```
+
+O denominador é o total atual de hábitos da conta, inclusive nos dias sem registros. O banco agrupa as conclusões por data dentro do período. A sequência atual considera os dias consecutivos com meta atingida até hoje, mesmo que comece antes da semana ou do intervalo exibido.
 
 # Autorização / JWT
 

@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar } from 'lucide-react';
-import { getHabitProgressHistory, getDashboardHistory, getHabitById, getDashboardUsuario } from '../../Services/HabitsService';
+import { getHabitProgressHistory, getDashboardHistory, getHabitById } from '../../Services/HabitsService';
 import type { ProgressHistoryItem } from '../../Services/HabitsService';
 import { addDays, calendarDate, fullDate, monthTitle } from '../../calendar';
 import './habithistory.css';
 import Sidebar from '../../components/SideBar/sidebar';
+
+const maxHistoryDays = 3660;
 
 export default function HabitHistory() {
   const { id } = useParams<{ id: string }>();
@@ -22,14 +24,23 @@ function History({ id }: { id?: string }) {
 
   useEffect(() => {
     let active = true;
-    const reference = id ? getHabitById(id) : getDashboardUsuario();
-    reference.then(data => {
-      if (!active) return;
-      if ('criadoEm' in data) setCreated(data.criadoEm.slice(0, 10));
-      setStartDate(addDays(data.dataConsulta, -30));
-      setEndDate(data.dataConsulta);
-    }).catch(() => {
-      if (active) setError('Erro ao consultar a data de referência.');
+    const loadInitial = async () => {
+      if (id) {
+        const habit = await getHabitById(id);
+        if (!active) return;
+        setCreated(habit.criadoEm.slice(0, 10));
+        setStartDate(addDays(habit.dataConsulta, -30));
+        setEndDate(habit.dataConsulta);
+      } else {
+        const { de, ate, days } = await getDashboardHistory();
+        if (!active) return;
+        setStartDate(de);
+        setEndDate(ate);
+        setResult({ range: de + '/' + ate, days });
+      }
+    };
+    loadInitial().catch(() => {
+      if (active) setError('Erro ao abrir o histórico.');
     });
     return () => { active = false; };
   }, [id]);
@@ -37,12 +48,16 @@ function History({ id }: { id?: string }) {
   const invalid = Boolean(startDate && endDate && startDate > endDate);
   const from = startDate && startDate < created ? created : startDate;
   const range = from + '/' + endDate;
-  const canLoad = Boolean(from && endDate && from <= endDate);
+  const tooLong = Boolean(from && endDate &&
+    (calendarDate(endDate).getTime() - calendarDate(from).getTime()) / 86_400_000 >= maxHistoryDays);
+  const canLoad = Boolean(from && endDate && from <= endDate && !tooLong);
 
   useEffect(() => {
-    if (!canLoad) return;
+    if (!canLoad || result?.range === range) return;
     let active = true;
-    const request = id ? getHabitProgressHistory(id, from, endDate) : getDashboardHistory(from, endDate);
+    const request = id
+      ? getHabitProgressHistory(id, from, endDate)
+      : getDashboardHistory({ de: from, ate: endDate }).then(data => data.days);
     request.then(days => {
       if (!active) return;
       setResult({ range, days });
@@ -53,7 +68,7 @@ function History({ id }: { id?: string }) {
       setError('Erro ao carregar histórico.');
     });
     return () => { active = false; };
-  }, [id, from, endDate, range, canLoad]);
+  }, [id, from, endDate, range, canLoad, result?.range]);
 
   const history = canLoad && result?.range === range ? result.days : [];
 
@@ -110,6 +125,7 @@ function History({ id }: { id?: string }) {
           </div>
 
           {invalid ? <div className="history-error" role="alert">A data inicial não pode ser posterior à data final.</div>
+            : tooLong ? <div className="history-error" role="alert">Selecione até 3.660 dias por consulta.</div>
             : error && <div className="history-error" role="alert">{error}</div>}
 
           <div className="history-container">

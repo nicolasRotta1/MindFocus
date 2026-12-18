@@ -4,8 +4,10 @@ import com.example.habito_service.Exception.GlobalExceptionHandler;
 import com.example.habito_service.RabbitMQ.HabitoProducer;
 import com.example.habito_service.dto.HabitoRequest;
 import com.example.habito_service.dto.ProgressHistoryDTO;
+import com.example.habito_service.enums.StatusHabito;
 import com.example.habito_service.enums.TipoHabito;
 import com.example.habito_service.models.Usuario;
+import com.example.habito_service.repositories.HabitoConcluidoRepository;
 import com.example.habito_service.repositories.HabitoRepository;
 import com.example.habito_service.services.HabitoService;
 import com.example.habito_service.services.HabitoConcluidoService;
@@ -81,16 +83,18 @@ class HabitoServiceApplicationTests {
     @CsvSource({"America/Sao_Paulo, 2027-01-01T03:00:00Z", "UTC, 2027-01-01T00:00:00Z"})
     @Transactional
     void preservaHistoricoNaViradaDoMes(String fuso, Instant meiaNoite,
-            @Autowired UsuarioRepository contas, @Autowired HabitoRepository repo, @Autowired EntityManager em) {
+            @Autowired UsuarioRepository contas, @Autowired HabitoRepository repo,
+            @Autowired HabitoConcluidoRepository registros, @Autowired EntityManager em) {
         var usuarios = mock(UsuarioService.class);
         var produtor = mock(HabitoProducer.class);
         var usuario = contas.save(new Usuario("Teste", "datas@example.test", null, "inativo"));
         when(usuarios.buscarUsuarioLogado()).thenReturn(usuario);
+        when(usuarios.idUsuarioLogado()).thenReturn(usuario.getId());
         var ontem = LocalDate.of(2026, 12, 31);
         var hoje = ontem.plusDays(1);
         var antes = Clock.fixed(meiaNoite.minusSeconds(1), ZoneId.of(fuso));
-        var cadastro = new HabitoService(repo, usuarios, produtor, antes);
-        var progresso = new HabitoConcluidoService(cadastro, repo, usuarios, antes);
+        var cadastro = new HabitoService(repo, registros, usuarios, produtor, antes);
+        var progresso = new HabitoConcluidoService(cadastro, repo, registros, usuarios, antes);
         var criado = cadastro.criarHabito(new HabitoRequest("Ler", TipoHabito.QUANTITATIVO, null, 10.0, "páginas"));
         var id = criado.id();
         assertThat(criado.criadoEm().toLocalDate()).isEqualTo(ontem);
@@ -99,8 +103,8 @@ class HabitoServiceApplicationTests {
         em.clear();
 
         var depois = Clock.fixed(meiaNoite, ZoneId.of(fuso));
-        var habitos = new HabitoService(repo, usuarios, produtor, depois);
-        var diario = new HabitoConcluidoService(habitos, repo, usuarios, depois);
+        var habitos = new HabitoService(repo, registros, usuarios, produtor, depois);
+        var diario = new HabitoConcluidoService(habitos, repo, registros, usuarios, depois);
         var pendente = habitos.consultarHabito(id);
         assertThat(pendente.dataConsulta()).isEqualTo(hoje);
         assertThat(pendente.concluido()).isFalse();
@@ -122,6 +126,55 @@ class HabitoServiceApplicationTests {
                 new ProgressHistoryDTO(hoje, 100, null, TipoHabito.SIM_NAO, null, null));
         diario.desfazerHoje(id);
         assertThat(diario.getHistory(id, ontem, hoje)).containsExactly(ontem);
+    }
+
+    @Test
+    @Transactional
+    void dashboardSeparaUsuariosEContaAteAPrimeiraLacuna(
+            @Autowired UsuarioRepository contas, @Autowired HabitoRepository repo,
+            @Autowired HabitoConcluidoRepository registros, @Autowired EntityManager em) {
+        var usuarios = mock(UsuarioService.class);
+        var clock = Clock.fixed(Instant.parse("2027-01-06T12:00:00Z"), ZoneId.of("UTC"));
+        var hoje = LocalDate.now(clock); // quarta-feira
+        var habitos = new HabitoService(repo, registros, usuarios, mock(HabitoProducer.class), clock);
+        var diario = new HabitoConcluidoService(habitos, repo, registros, usuarios, clock);
+        var usuario = contas.save(new Usuario("Teste", "lista@example.test", null, "inativo"));
+        var outro = contas.save(new Usuario("Outro", "outro@example.test", null, "inativo"));
+        var pedido = new HabitoRequest("Ler", TipoHabito.QUANTITATIVO, null, 10.0, "páginas");
+        when(usuarios.buscarUsuarioLogado()).thenReturn(outro);
+        var externo = habitos.criarHabito(pedido);
+        diario.registrarHoje(externo.id(), 10.0);
+        when(usuarios.buscarUsuarioLogado()).thenReturn(usuario);
+        when(usuarios.idUsuarioLogado()).thenReturn(usuario.getId());
+        assertThat(diario.resumo().totalHabitos()).isZero();
+        assertThat(diario.resumo().concluidosHoje()).isZero();
+
+        var leitura = habitos.buscarPorId(habitos.criarHabito(pedido).id());
+        leitura.registrar(hoje.minusDays(42), 10.0);
+        leitura.registrar(hoje.minusDays(41), 9.99);
+        for (int i = 40; i >= 0; i--) leitura.registrar(hoje.minusDays(i), 10.0);
+        var caminhada = habitos.buscarPorId(habitos.criarHabito(
+                new HabitoRequest("Caminhar", TipoHabito.SIM_NAO, null, null, null)).id());
+        caminhada.registrar(hoje.minusDays(1), null);
+        em.flush();
+        em.clear();
+
+        var lista = habitos.listarHabitosDoUsuario(null, null, StatusHabito.CONCLUIDO, null,
+                true, null, null, null, null);
+        assertThat(lista).singleElement().satisfies(item -> {
+            assertThat(item.id()).isEqualTo(leitura.getId());
+            assertThat(item.valorHoje()).isEqualTo(10.0);
+            assertThat(item.streakAtual()).isEqualTo(41);
+        });
+        assertThat(diario.resumo()).isEqualTo(new HabitoConcluidoService.Resumo(
+                usuario.getId(), 2, 1, 4, 50, 41, hoje));
+        assertThat(diario.historicoDashboard(hoje.minusDays(1), hoje).historico()).containsExactly(
+                new HabitoConcluidoService.ResumoDia(hoje.minusDays(1), 2, 2, 100),
+                new HabitoConcluidoService.ResumoDia(hoje, 1, 2, 50));
+        assertThat(diario.getHistory(leitura.getId(), hoje.minusDays(1), hoje))
+                .containsExactly(hoje.minusDays(1), hoje);
+        var util = em.getEntityManagerFactory().getPersistenceUnitUtil();
+        assertThat(util.isLoaded(habitos.buscarPorId(leitura.getId()), "concluidoList")).isFalse();
     }
 
     @Test

@@ -7,14 +7,13 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.stereotype.Repository;
 import jakarta.persistence.LockModeType;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 @Repository
 public interface HabitoRepository extends JpaRepository<Habito, UUID>, JpaSpecificationExecutor<Habito> {
 
-    List<Habito> findByUsuarioId(UUID usuarioId);
+    int countByUsuarioId(UUID usuarioId);
 
     Optional<Habito> findByIdAndUsuarioId(UUID id, UUID usuarioId);
 

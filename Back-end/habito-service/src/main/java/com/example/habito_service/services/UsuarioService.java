@@ -27,12 +27,17 @@ public class UsuarioService {
         this.usuarioRepository = usuarioRepository;
     }
 
-    public Usuario buscarUsuarioLogado() {
+    // O filtro de segurança já confirmou a existência da conta ao autenticar a requisição.
+    public UUID idUsuarioLogado() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth == null || !(auth.getPrincipal() instanceof UUID id)) {
             throw new TokenNotFoundException("Sessão inválida.");
         }
-        return usuarioRepository.findById(id)
+        return id;
+    }
+
+    public Usuario buscarUsuarioLogado() {
+        return usuarioRepository.findById(idUsuarioLogado())
                 .orElseThrow(() -> new TokenNotFoundException("Sessão inválida."));
     }
 

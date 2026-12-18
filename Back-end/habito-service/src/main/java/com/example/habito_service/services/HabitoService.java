@@ -1,9 +1,11 @@
 package com.example.habito_service.services;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -19,6 +21,9 @@ import com.example.habito_service.enums.StatusHabito;
 import com.example.habito_service.enums.TipoHabito;
 import com.example.habito_service.models.Habito;
 import com.example.habito_service.models.Usuario;
+import com.example.habito_service.repositories.HabitoConcluidoRepository;
+import com.example.habito_service.repositories.HabitoConcluidoRepository.RegistroHoje;
+import com.example.habito_service.repositories.HabitoConcluidoRepository.TotaisHabito;
 import com.example.habito_service.repositories.HabitoRepository;
 import com.example.habito_service.specification.HabitoSpecification;
 
@@ -29,13 +34,15 @@ import org.springframework.transaction.annotation.Transactional;
 public class HabitoService {
 
     private final HabitoRepository habitoRepository;
+    private final HabitoConcluidoRepository registros;
     private final UsuarioService usuarioService;
     private final HabitoProducer habitoProducer;
     private final Clock clock;
 
-    public HabitoService(HabitoRepository habitoRepository,
+    public HabitoService(HabitoRepository habitoRepository, HabitoConcluidoRepository registros,
                          UsuarioService usuarioService,
                          HabitoProducer habitoProducer, Clock clock) {
+        this.registros = registros;
         this.clock = clock;
         this.habitoRepository = habitoRepository;
         this.usuarioService = usuarioService;
@@ -64,7 +71,7 @@ public class HabitoService {
         return HabitoResponse.fromEntity(salvo, agora.toLocalDate());
     }
 
-    // Lista hábitos do usuário com filtros opcionais
+    @Transactional(readOnly = true)
     public List<HabitoResponse> listarHabitosDoUsuario(
             String nome,
             TipoHabito tipo,
@@ -76,7 +83,7 @@ public class HabitoService {
             LocalDateTime atualizadoEmInicio,
             LocalDateTime atualizadoEmFim
     ) {
-        UUID usuarioId = usuarioService.buscarUsuarioLogado().getId();
+        UUID usuarioId = usuarioService.idUsuarioLogado();
 
         Specification<Habito> spec = HabitoSpecification.comFiltros(
                 nome, tipo, frequencia,
@@ -86,14 +93,23 @@ public class HabitoService {
         );
 
         LocalDate hoje = LocalDate.now(clock);
-        return habitoRepository.findAll(spec)
-                .stream()
-                .map(h -> HabitoResponse.fromEntity(h, hoje))
+        var habitos = habitoRepository.findAll(spec);
+        if (habitos.isEmpty()) return List.of();
+
+        var doDia = registros.registrosHoje(usuarioId, hoje).stream()
+                .collect(Collectors.toMap(RegistroHoje::getHabitoId, RegistroHoje::getRegistro));
+        var sequencias = registros.totaisPorHabito(usuarioId, hoje, hoje.with(DayOfWeek.MONDAY)).stream()
+                .collect(Collectors.toMap(TotaisHabito::getHabitoId, TotaisHabito::getSequencia));
+
+        return habitos.stream()
+                .map(h -> HabitoResponse.fromEntity(h, hoje, Optional.ofNullable(doDia.get(h.getId())),
+                        sequencias.getOrDefault(h.getId(), 0)))
                 .filter(h -> status == null || h.status() == status)
                 .filter(h -> concluido == null || h.concluido() == concluido)
-                .collect(Collectors.toList());
+                .toList();
     }
 
+    @Transactional(readOnly = true)
     public HabitoResponse consultarHabito(UUID id) {
         return HabitoResponse.fromEntity(buscarPorId(id), LocalDate.now(clock));
     }

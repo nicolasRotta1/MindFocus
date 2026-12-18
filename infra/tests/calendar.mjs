@@ -1,5 +1,36 @@
 import assert from 'node:assert/strict'
 
+// Segurar a primeira resposta real até o Chrome exibir o período mais recente.
+async function changePeriod(page, endpoint) {
+  const delayed = url => url.pathname.endsWith(endpoint) && url.searchParams.get('ate') === '2025-01-03'
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  await page.route(delayed, async route => {
+    const response = await route.fetch()
+    await gate
+    await route.fulfill({ response })
+  })
+  try {
+    const first = page.waitForRequest(request => delayed(new URL(request.url())))
+    await page.fill('#endDate', '2025-01-03')
+    await first
+    await page.fill('#endDate', '2025-01-02')
+    await page.getByTitle('2025-01-02: 0%').waitFor()
+    const late = page.waitForResponse(response => delayed(new URL(response.url())))
+    release()
+    await (await late).finished()
+    await page.waitForLoadState('networkidle')
+    assert.equal(await page.inputValue('#endDate'), '2025-01-02')
+    assert.equal(await page.locator('.history-day').count(), 3)
+    assert.equal(await page.locator('.history-date-item').count(), 3)
+    assert.equal(await page.getByTitle('2025-01-03: 0%').count(), 0)
+    assert.equal(await page.getByRole('alert').count(), 0)
+  } finally {
+    release()
+    await page.unroute(delayed)
+  }
+}
+
 export async function checkCalendar(page, frontend, database, api, token) {
   const nome = 'Estudar'
   const { id, dataConsulta } = await api('/habitos', token, {
@@ -22,6 +53,12 @@ export async function checkCalendar(page, frontend, database, api, token) {
   assert.equal(pending.progresso, 0)
   assert.equal(pending.valorHoje, undefined)
   await api(path, token, { nome, tipo: 'SIM_NAO' }, 'PUT')
+  for (const route of [path + '/historico', path + '/historico-progresso', '/habitos/dashboard/historico']) {
+    for (const query of ['de=2025-01-01&ate=2024-12-31', 'de=2025-02-29&ate=2025-03-01',
+      'de=2025-01-01', 'de=2000-01-01&ate=2025-01-01']) {
+      await api(route + '?' + query, token, undefined, 'GET', 400)
+    }
+  }
   const range = '?de=2024-12-31&ate=2025-01-01'
   const { historico } = await api(path + '/historico-progresso' + range, token)
   assert.deepEqual(historico, [
@@ -48,6 +85,15 @@ export async function checkCalendar(page, frontend, database, api, token) {
     'quarta-feira, 1 de janeiro de 2025', 'terça-feira, 31 de dezembro de 2024',
   ])
   assert.deepEqual(await page.locator('.history-date-progress').allTextContents(), ['100% (20/20 minutos)', '40% (4/10 páginas)'])
+  await changePeriod(page, '/historico-progresso')
+  await page.goto(frontend + '/rotina')
+  await page.fill('#endDate', '2025-01-01')
+  await page.fill('#startDate', '2000-01-01')
+  await page.getByText('Selecione até 3.660 dias por consulta.').waitFor()
+  await page.fill('#startDate', '2024-12-31')
+  await page.getByTitle('2025-01-01: 50%').waitFor()
+  await changePeriod(page, '/dashboard/historico')
+  console.log('Intervalos inválidos e respostas fora de ordem nos dois históricos OK')
   await api(path, token, undefined, 'DELETE', 204)
   console.log('Histórico preservado na API, MySQL e Chrome na virada do ano em', await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone))
 }

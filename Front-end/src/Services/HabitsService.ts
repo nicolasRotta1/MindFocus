@@ -97,9 +97,13 @@ export const getHabitProgressHistory = async (id: number | string, de: string, a
   return data?.historico ?? [];
 };
 
-export const getDashboardHistory = async (de: string, ate: string): Promise<ProgressHistoryItem[]> => {
-  const url = `/api/habitos/dashboard/historico?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`;
-  const { data } = await api.get<{ historico: { data: string; percentual: number }[] }>(url);
-  // data.historico is array of { data, concluidos, totalHabitos, percentual }
-  return (data?.historico ?? []).map(d => ({ data: d.data, progresso: d.percentual, valor: undefined }));
+export const getDashboardHistory = async (params?: { de: string; ate: string }) => {
+  const { data } = await api.get<{
+    periodo: { de: string; ate: string };
+    historico: { data: string; percentual: number }[];
+  }>('/api/habitos/dashboard/historico', { params });
+  return {
+    ...data.periodo,
+    days: data.historico.map(d => ({ data: d.data, progresso: d.percentual })),
+  };
 };

@@ -93,10 +93,9 @@ public class HabitoConcluidoController {
     }
 
     @GetMapping("/dashboard/historico")
-    public ResponseEntity<?> dashboardHistorico(@RequestParam LocalDate de, @RequestParam LocalDate ate) {
-        return ResponseEntity.ok(Map.of(
-                "periodo", Map.of("de", de, "ate", ate),
-                "historico", concluidoService.historicoDashboard(de, ate)
-        ));
+    public HabitoConcluidoService.Historico dashboardHistorico(
+            @RequestParam(required = false) String de, @RequestParam(required = false) String ate) {
+        return concluidoService.historicoDashboard(de == null ? null : LocalDate.parse(de),
+                ate == null ? null : LocalDate.parse(ate));
     }
 }

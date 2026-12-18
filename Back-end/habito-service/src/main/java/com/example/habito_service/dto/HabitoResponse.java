@@ -2,6 +2,7 @@ package com.example.habito_service.dto;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 import com.example.habito_service.enums.FrequenciaHabito;
@@ -16,7 +17,11 @@ public record HabitoResponse(UUID id, String nome, boolean concluido, int progre
                              LocalDateTime criadoEm, LocalDateTime atualizadoEm) {
 
     public static HabitoResponse fromEntity(Habito habito, LocalDate hoje) {
-        var registro = habito.registroEm(hoje);
+        return fromEntity(habito, hoje, habito.registroEm(hoje), habito.sequencia(hoje));
+    }
+
+    public static HabitoResponse fromEntity(Habito habito, LocalDate hoje,
+                                            Optional<HabitoConcluido> registro, int sequencia) {
         boolean concluido = registro.filter(HabitoConcluido::atingiuMeta).isPresent();
         Double valor = habito.getTipo() == TipoHabito.QUANTITATIVO
                 ? registro.map(HabitoConcluido::getValor).orElse(null) : null;
@@ -24,6 +29,6 @@ public record HabitoResponse(UUID id, String nome, boolean concluido, int progre
                 registro.map(HabitoConcluido::percentual).orElse(0),
                 concluido ? StatusHabito.CONCLUIDO : StatusHabito.PENDENTE,
                 habito.getTipo(), habito.getFrequencia(), habito.getMetaValor(), habito.getUnidade(),
-                valor, habito.sequencia(hoje), hoje, habito.getCriadoEm(), habito.getAtualizadoEm());
+                valor, sequencia, hoje, habito.getCriadoEm(), habito.getAtualizadoEm());
     }
 }

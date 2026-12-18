@@ -52,13 +52,13 @@ export default function Dashboard() {
       // Preencher dados semanais (weeklyStats e completedDays) usando o endpoint de histórico
       try {
         const end = dash.dataConsulta;
-        const hist = await getDashboardHistory(addDays(end, -6), end);
+        const { days } = await getDashboardHistory({ de: addDays(end, -6), ate: end });
 
         // Inicializa arrays [Seg,Ter,Qua,Qui,Sex,Sáb,Dom]
         const weeklyStatsArr = [0, 0, 0, 0, 0, 0, 0];
         const completedDaysArr = [false, false, false, false, false, false, false];
 
-        (hist || []).forEach(item => {
+        days.forEach(item => {
           const idx = (calendarDate(item.data).getUTCDay() + 6) % 7;
           weeklyStatsArr[idx] = item.progresso ?? 0;
           completedDaysArr[idx] = (item.progresso ?? 0) > 0;

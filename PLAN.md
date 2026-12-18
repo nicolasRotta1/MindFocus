@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Próxima entrega — 4.** Reduzir as consultas SQL do dashboard e do histórico. Repetir as medições com 1 e 50 hábitos e verificar a troca rápida de períodos.
+**Próxima entrega — 5.** Simplificar as filas de notificações e alinhar a interface aos eventos que a aplicação envia.
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -10,7 +10,7 @@
 | 2 | Concluída | Sessão e perfil coerentes entre API e interface |
 | 3A | Concluída | Flyway cria as tabelas e permite reiniciar com o mesmo banco |
 | 3B | Concluída | Edição, registro diário e histórico usam o dia de referência do serviço |
-| 4 | Parcial | Dashboard sem GETs por cartão. Falta reduzir consultas SQL e testar a troca rápida de períodos |
+| 4 | Concluída | Dashboard e rotina com número constante de consultas nos cenários medidos |
 | 5 | Parcial | Notificações internas com fluxo simples de demonstrar |
 | 6 | Planejada | Interface revisada e roteiro de apresentação reproduzível |
 
@@ -96,21 +96,26 @@ Os [testes da API, do MySQL e do Chrome](infra/tests/progress.mjs) cobrem a tabe
 
 ## 4. Dashboard e histórico
 
-Medição após a 3B.2 em 15/12/2026, com os mesmos cenários de 1B no perfil Docker.
+O [medidor local](infra/tests/metrics.mjs) contabiliza os GETs da API, os SELECTs do MySQL e os bytes dos corpos das respostas. O [teste local com o build de produção](infra/tests/flows.mjs) compara o número de chamadas e consultas **por rota** com 1 e 50 hábitos. A abertura da rotina inclui o perfil e os 31 dias iniciais. Nas trocas de período, o teste mede só a nova busca.
 
-| Cenário | GETs | SELECTs | Bytes |
+Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábito está concluído hoje e os demais estão pendentes. A abertura com 1 hábito entrou na suíte na etapa 4.
+
+| Cenário | GETs antes → depois | SELECTs antes → depois | Bytes antes → depois |
 | --- | ---: | ---: | ---: |
-| Dashboard com 1 hábito | 5 | 15 | 1.024 |
-| Dashboard com 50 hábitos | 5 | 162 | 12.837 |
-| Rotina com 50 hábitos em 7 dias | 1 | 53 | 554 |
-| Rotina com 50 hábitos em 30 dias | 1 | 53 | 2.164 |
+| Dashboard com 1 hábito | 5 → 5 | 15 → 14 | 1.067 → 1.067 |
+| Dashboard com 50 hábitos | 5 → 5 | 162 → 14 | 15.030 → 15.022 |
+| Abertura da rotina com 1 hábito | — → 2 | — → 5 | — → 2.262 |
+| Abertura da rotina com 50 hábitos | 3 → 2 | 108 → 5 | 2.464 → 2.291 |
+| Rotina com 50 hábitos em 7 dias | 1 → 1 | 53 → 3 | 554 → 554 |
+| Rotina com 50 hábitos em 30 dias | 1 → 1 | 53 → 3 | 2.164 → 2.164 |
 
 - [x] Retornar valor, percentual, conclusão e sequência com a lista de hábitos. O [dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) e o [cabeçalho](Front-end/src/components/HeaderDashboard/headerdashboard.tsx) usam a mesma sequência global, independente dos filtros. As duas rotas de resumo compartilham a implementação. Os testes verificam que a página não pede estatísticas nem conclusão por cartão.
-- [ ] Substituir o carregamento de `Habito.concluidoList` por consultas por usuário e período. Hoje a listagem, o resumo e o histórico do dashboard ainda carregam todos os registros de cada hábito. Preservar os testes de concorrência, correção e exclusão ao mudar esse acesso.
+- [x] Usar [consultas por usuário e período](Back-end/habito-service/src/main/java/com/example/habito_service/repositories/HabitoConcluidoRepository.java) para os registros de hoje e os totais. O MySQL calcula a sequência por hábito e agrupa o histórico por data. O serviço preenche os dias vazios e reutiliza o UUID que o filtro de segurança já autenticou. O Hibernate detecta a versão do banco para habilitar funções de janela. O relacionamento com os registros fica sob demanda, preservando as cascatas e os bloqueios de escrita.
 - [x] Na 3B.3, separar a consulta da data de referência da busca por período no [histórico individual](Front-end/src/pages/HabitHistory/habithistory.tsx). Ignorar respostas antigas e sinalizar intervalos invertidos na interface.
-- [ ] Simular respostas fora de ordem no Chrome e conferir a última seleção. Verificar também a validação de intervalos na API e o custo da abertura da rotina, que consulta o resumo para obter `dataConsulta`.
+- [x] Abrir a rotina com o período e os resultados na mesma [resposta do histórico](Back-end/README.md#histórico-do-dashboard). Exigir datas válidas e ordenadas, com até 3.660 dias inclusive por consulta, para limitar a geração de linhas diárias.
+- [x] [Simular respostas fora de ordem no Chrome](infra/tests/calendar.mjs) e conferir a última seleção na rotina e no histórico individual.
 
-**Aceite** — repetir a medição de 1B. Manter o número de GETs constante e mostrar que as consultas SQL deixam de crescer por hábito ou por dia. Conferir totais, filtros e a última seleção ao trocar de período rapidamente.
+**Resultado** — com 50 hábitos, o dashboard fez 91% menos SELECTs e a abertura da rotina, 95% menos. O número de consultas se manteve constante nos cenários medidos. O volume de dados e o trabalho do MySQL para calcular sequências ainda dependem da quantidade de registros.
 
 ## 5. Notificações internas
 
@@ -130,6 +135,8 @@ Medição após a 3B.2 em 15/12/2026, com os mesmos cenários de 1B no perfil Do
 - [ ] Ensaiar a apresentação com uma base nova. Subir pelo Compose, cadastrar uma conta, criar um hábito diário, registrar progresso parcial, editar, concluir, consultar o histórico, ler a notificação e sair. Recarregar uma rota privada pelo Nginx durante o ensaio.
 
 ## Verificação e entrega
+
+**Validação local da etapa 4 em 18/12/2026** — passaram 12 testes Java, incluindo dois com Testcontainers, lint, build, Flyway com reinício e os fluxos HTTP e Chrome nos perfis `default` e `docker`. O [teste com duas contas](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) conferiu filtros, totais, sequência de 41 dias interrompida por um registro parcial e a coleção de registros sem carregar. As três rotas de histórico rejeitaram datas inválidas, intervalos incompletos, invertidos e excessivos com HTTP 400. Em UTC e São Paulo, os dois históricos mantiveram a última seleção após receber a resposta atrasada. Concorrência, reversão de gravação, exclusão e isolamento continuaram passando.
 
 **Validação local da 3B.3 em 18/12/2026** — passaram os 11 testes Java, incluindo dois com Testcontainers, lint, build, o teste de criação e reinício com Flyway e os fluxos HTTP e Chrome nos perfis `default` e `docker`. Nos dois fusos, o histórico exibiu 4/10 páginas (40%) na terça-feira, 31/12/2024, e 20/20 minutos (100%) na quarta-feira, 01/01/2025, mesmo depois de trocar o hábito para sim ou não. A interface também rejeitou o intervalo invertido. O teste de falha de gravação da 3B.2 continuou revertendo a transação. Em outro MySQL descartável, a aplicação do SQL da V2 sobre a V1 populada preservou o valor 4 e copiou a meta 10 e a unidade do hábito quantitativo. O registro de sim ou não ficou sem meta nem unidade.
 
