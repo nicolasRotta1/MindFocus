@@ -10,7 +10,7 @@ public class HabitoEvent {
     private String nome;
     private String userEmail;
     private UUID usuarioId;
-    private String evento; // "CRIADO", "CONCLUIDO", "ATUALIZADO"
+    private String evento; // "CRIADO", "ATUALIZADO", "DELETADO"
     private LocalDateTime timestamp;
 
     /**

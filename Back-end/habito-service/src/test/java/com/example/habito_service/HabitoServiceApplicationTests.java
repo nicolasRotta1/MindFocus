@@ -1,7 +1,7 @@
 package com.example.habito_service;
 
 import com.example.habito_service.Exception.GlobalExceptionHandler;
-import com.example.habito_service.RabbitMQ.HabitoProducer;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.habito_service.dto.HabitoRequest;
 import com.example.habito_service.dto.ProgressHistoryDTO;
 import com.example.habito_service.enums.StatusHabito;
@@ -86,7 +86,7 @@ class HabitoServiceApplicationTests {
             @Autowired UsuarioRepository contas, @Autowired HabitoRepository repo,
             @Autowired HabitoConcluidoRepository registros, @Autowired EntityManager em) {
         var usuarios = mock(UsuarioService.class);
-        var produtor = mock(HabitoProducer.class);
+        var produtor = mock(ApplicationEventPublisher.class);
         var usuario = contas.save(new Usuario("Teste", "datas@example.test", null, "inativo"));
         when(usuarios.buscarUsuarioLogado()).thenReturn(usuario);
         when(usuarios.idUsuarioLogado()).thenReturn(usuario.getId());
@@ -136,7 +136,7 @@ class HabitoServiceApplicationTests {
         var usuarios = mock(UsuarioService.class);
         var clock = Clock.fixed(Instant.parse("2027-01-06T12:00:00Z"), ZoneId.of("UTC"));
         var hoje = LocalDate.now(clock); // quarta-feira
-        var habitos = new HabitoService(repo, registros, usuarios, mock(HabitoProducer.class), clock);
+        var habitos = new HabitoService(repo, registros, usuarios, mock(ApplicationEventPublisher.class), clock);
         var diario = new HabitoConcluidoService(habitos, repo, registros, usuarios, clock);
         var usuario = contas.save(new Usuario("Teste", "lista@example.test", null, "inativo"));
         var outro = contas.save(new Usuario("Outro", "outro@example.test", null, "inativo"));

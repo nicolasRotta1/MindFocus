@@ -1,64 +1,14 @@
-import { Bell, Flame } from 'lucide-react';
+import { Flame } from 'lucide-react';
 import './headerdashboard.css';
 import { useProfile } from '../../routes/useProfile';
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import NotificationsService, { type NotificacaoDTO } from '../../Services/NotificationsService';
+import NotificationBell from './NotificationBell';
 
-export default function HeaderDashboard({ streak }: { streak?: number }) {
+export default function HeaderDashboard({ streak, revision }: { streak?: number; revision: number }) {
   const navigate = useNavigate();
   const { usuario: { nome: userName } } = useProfile();
-  const [showNotifDropdown, setShowNotifDropdown] = useState(false);
-  const [notificacoes, setNotificacoes] = useState<NotificacaoDTO[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-
-  const [notificationError, setNotificationError] = useState(false);
-
-  useEffect(() => {
-    let mounted = true;
-    NotificationsService.getUnreadCount()
-      .then(count => { if (mounted) setUnreadCount(count); })
-      .catch(() => { if (mounted) setNotificationError(true); });
-    return () => { mounted = false; };
-  }, []);
-
-  const loadNotifications = async () => {
-    try {
-      const items = await NotificationsService.getNotifications();
-      setNotificacoes(items);
-      setUnreadCount(items.filter(item => !item.lida).length);
-      setNotificationError(false);
-    } catch {
-      setNotificationError(true);
-    }
-  };
-
-  const handleNotificacaoClick = () => {
-    setShowNotifDropdown(!showNotifDropdown);
-    if (!showNotifDropdown) void loadNotifications();
-  };
-
-  const handleMarkAsRead = async (notifId: string) => {
-    if (!notificacoes.some(n => n.id === notifId && !n.lida)) return;
-    try {
-      await NotificationsService.markAsRead(notifId);
-      await loadNotifications();
-    } catch {
-      setNotificationError(true);
-    }
-  };
-
   const handleAvatarClick = () => {
     navigate('/profile');
-  };
-
-  const sanitizeHtml = (html?: string) => {
-    if (!html) return '';
-    const div = document.createElement('div');
-    // Interpret incoming string as HTML and extract only the textContent,
-    // effectively stripping any tags (e.g. <strong>) before rendering.
-    div.innerHTML = html;
-    return div.textContent || div.innerText || '';
   };
 
   return (
@@ -74,43 +24,7 @@ export default function HeaderDashboard({ streak }: { streak?: number }) {
           <span className="mf-streak-text">{streak ?? '-' } dias de streak</span>
         </div>
 
-        <div style={{ position: 'relative' }}>
-          <button 
-            className="mf-icon-notif" 
-            aria-label="Notificações"
-            onClick={handleNotificacaoClick}
-          >
-            <Bell size={18} />
-            <span 
-              className="mf-notif-dot" 
-              data-count={unreadCount > 0 ? unreadCount : undefined}
-            />
-          </button>
-
-          {showNotifDropdown && (
-            <div className="mf-notif-dropdown" role="menu" aria-label="Notificações">
-              {notificationError ? (
-                <div className="mf-notif-empty" role="alert">Notificações indisponíveis. Abra novamente para tentar.</div>
-              ) : notificacoes.length === 0 ? (
-                <div className="mf-notif-empty">Sem notificações</div>
-              ) : (
-                notificacoes.map(notif => (
-                  <div
-                    key={notif.id}
-                    className="mf-notif-item"
-                    onClick={() => handleMarkAsRead(notif.id)}
-                  >
-                    <div className="mf-notif-item-title">{notif.titulo}</div>
-                    <div className="mf-notif-item-msg">{sanitizeHtml(notif.mensagem)}</div>
-                    <div className="mf-notif-item-time">
-                      {notif.criadaEm ? new Date(notif.criadaEm).toLocaleString() : ''}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-        </div>
+        <NotificationBell revision={revision} />
 
         <button 
           className="mf-avatar"

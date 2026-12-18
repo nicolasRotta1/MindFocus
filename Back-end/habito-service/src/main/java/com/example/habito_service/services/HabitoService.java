@@ -9,10 +9,10 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
-import com.example.habito_service.RabbitMQ.HabitoProducer;
 import com.example.habito_service.dto.HabitoEvent;
 import com.example.habito_service.dto.HabitoRequest;
 import com.example.habito_service.dto.HabitoResponse;
@@ -36,20 +36,20 @@ public class HabitoService {
     private final HabitoRepository habitoRepository;
     private final HabitoConcluidoRepository registros;
     private final UsuarioService usuarioService;
-    private final HabitoProducer habitoProducer;
+    private final ApplicationEventPublisher eventos;
     private final Clock clock;
 
     public HabitoService(HabitoRepository habitoRepository, HabitoConcluidoRepository registros,
                          UsuarioService usuarioService,
-                         HabitoProducer habitoProducer, Clock clock) {
+                         ApplicationEventPublisher eventos, Clock clock) {
         this.registros = registros;
         this.clock = clock;
         this.habitoRepository = habitoRepository;
         this.usuarioService = usuarioService;
-        this.habitoProducer = habitoProducer;
+        this.eventos = eventos;
     }
 
-    // Cria e salva um novo hábito
+    @Transactional
     public HabitoResponse criarHabito(HabitoRequest dto) {
         Usuario usuario = usuarioService.buscarUsuarioLogado();
         Habito habito = new Habito();
@@ -61,13 +61,7 @@ public class HabitoService {
         habito.setAtualizadoEm(agora);
         Habito salvo = habitoRepository.save(habito);
 
-        // Criar evento
-        HabitoEvent event = new HabitoEvent(salvo.getId(), salvo.getNome(), usuario.getEmail(), usuario.getId(),
-                "CRIADO", agora);
-
-        habitoProducer.enviarHabitoCriado(event);
-        habitoProducer.enviarNotificacao(event);
-
+        notificar(salvo, "CRIADO", agora);
         return HabitoResponse.fromEntity(salvo, agora.toLocalDate());
     }
 
@@ -158,39 +152,22 @@ public class HabitoService {
         habito.recalcularProgresso(agora.toLocalDate());
         habitoRepository.flush();
 
-        // Criar evento de atualização
-        HabitoEvent event = new HabitoEvent(
-                habito.getId(),
-                habito.getNome(),
-                habito.getUsuario().getEmail(),
-                habito.getUsuario().getId(),
-                "ATUALIZADO",
-                agora
-        );
-        habitoProducer.enviarHabitoCriado(event);
-        habitoProducer.enviarNotificacao(event);
-
+        notificar(habito, "ATUALIZADO", agora);
         return HabitoResponse.fromEntity(habito, agora.toLocalDate());
     }
 
-    // Remove hábito do usuário
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void deletarHabito(UUID id) {
-        Habito habito = buscarPorId(id);
+        Habito habito = buscarParaAtualizar(id);
         habitoRepository.delete(habito);
-
-        // Criar evento de deleção
-        HabitoEvent event = new HabitoEvent(
-                habito.getId(),
-                habito.getNome(),
-                habito.getUsuario().getEmail(),
-                habito.getUsuario().getId(),
-                "DELETADO",
-                LocalDateTime.now(clock)
-        );
-        habitoProducer.enviarHabitoCriado(event); // ou criar "enviarHabitoDeletado"
-        habitoProducer.enviarNotificacao(event);
+        notificar(habito, "DELETADO", LocalDateTime.now(clock));
     }
 
+    private void notificar(Habito habito, String acao, LocalDateTime agora) {
+        Usuario usuario = habito.getUsuario();
+        eventos.publishEvent(new HabitoEvent(habito.getId(), habito.getNome(), usuario.getEmail(),
+                usuario.getId(), acao, agora));
+    }
 
     // Exceção lançada quando hábito não é encontrado
     public static class HabitoNotFoundException extends RuntimeException {

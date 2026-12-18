@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Próxima entrega — 5.** Simplificar as filas de notificações e alinhar a interface aos eventos que a aplicação envia.
+**Próxima entrega — 6.** Revisar a interface em celular e desktop, consolidar a documentação e ensaiar a apresentação com uma base nova.
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | 3A | Concluída | Flyway cria as tabelas e permite reiniciar com o mesmo banco |
 | 3B | Concluída | Edição, registro diário e histórico usam o dia de referência do serviço |
 | 4 | Concluída | Dashboard e rotina com número constante de consultas nos cenários medidos |
-| 5 | Parcial | Notificações internas com fluxo simples de demonstrar |
+| 5 | Concluída | Uma fila de entrega, uma de erros e leitura de avisos pelo sino do dashboard |
 | 6 | Planejada | Interface revisada e roteiro de apresentação reproduzível |
 
 ## Arquitetura e limites
@@ -120,10 +120,12 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 ## 5. Notificações internas
 
 - [x] Manter o [contrato de eventos](Back-end/README.md#integração-com-rabbitmq) e os [testes de reentrega](infra/tests/recovery.mjs). O consumidor usa o UUID do evento para evitar duplicatas, tenta processar até três vezes e encaminha falhas persistentes à fila de erros.
-- [ ] Simplificar as filas da demonstração. Hoje `habito.criado.listener.queue` entrega as mensagens. As filas `mindfocus.notification.queue` e `mindfocus.habito.queue` acumulam cópias. Ajustar o teste que lê uma dessas cópias antes de retirar vínculos sem uso.
-- [ ] Alinhar o texto da interface ao comportamento real. A criação, edição e exclusão geram notificações internas. A conclusão ainda não gera evento. A opção `notificacaoAtiva` existe apenas na tela. Removê-la se a preferência não fizer parte da apresentação ou implementar a persistência e testar a opção.
+- [x] Declarar a mesma fila de entrega durável nos dois serviços e manter a fila de erros no consumidor. Retirar a segunda publicação e as quatro filas sem consumidor. Em [volumes antigos](README.md#mensageria), os vínculos duráveis anteriores permanecem até serem retirados.
+- [x] [Publicar após o commit](Back-end/habito-service/src/main/java/com/example/habito_service/RabbitMQ/HabitoProducer.java). O [teste com RabbitMQ](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationIT.java) verifica que uma transação revertida não publica e que uma confirmada publica uma vez.
+- [x] Remover a opção de lembretes que não era salva. O [sino no dashboard](Front-end/src/components/HeaderDashboard/NotificationBell.tsx) mostra a contagem, a lista em texto simples e a ação de marcar como lida. A criação, a edição e a exclusão geram avisos. O registro diário não gera evento.
+- [x] No [teste integrado](infra/tests/recovery.mjs), parar o consumidor e criar, editar, concluir e excluir um hábito. Conferir os três eventos diretamente na fila de entrega, devolvê-los à fila e reiniciar o consumidor. Comparar os IDs das notificações e dos eventos, marcar a mesma notificação duas vezes e confirmar a contagem de não lidas.
 
-**Aceite** — criar, editar e excluir um hábito. Conferir uma notificação por evento, a lista do usuário e o contador após marcar como lida duas vezes. Mostrar que a indisponibilidade das notificações não bloqueia o uso de hábitos.
+**Resultado** — com o serviço de notificações parado e o RabbitMQ ativo, a API de hábitos continuou operando. Após reiniciar o consumidor, os três IDs publicados corresponderam aos três avisos. A primeira leitura reduziu o contador de 3 para 2. A segunda e a reentrega preservaram a leitura. Outra conta recebeu HTTP 403 ao tentar consultar ou marcar o aviso.
 
 **Limite da demonstração** — uma interrupção antes de o produtor publicar pode deixar o hábito salvo sem notificação. Outbox transacional, monitoramento operacional e envio externo são extensões opcionais. A recuperação do consumidor já implementada cobre mensagens recebidas pelo broker.
 
@@ -135,6 +137,8 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 - [ ] Ensaiar a apresentação com uma base nova. Subir pelo Compose, cadastrar uma conta, criar um hábito diário, registrar progresso parcial, editar, concluir, consultar o histórico, ler a notificação e sair. Recarregar uma rota privada pelo Nginx durante o ensaio.
 
 ## Verificação e entrega
+
+**Validação local da etapa 5 em 18/12/2026** — passaram os 13 testes Java, incluindo três com Testcontainers, lint, build, Flyway com reinício e os fluxos HTTP e Chrome nos perfis `docker` e `default`. Os [testes no navegador](infra/tests/flows.mjs) cobrem a lista vazia, o contador, a leitura no desktop e no celular e o acesso ao histórico durante uma falha da API de notificações. O teste móvel detectou rolagem horizontal na sequência semanal. Após ajustar as sete colunas, o dashboard com o sino aberto coube em 320, 390, 430, 768 e 1.280 px na verificação com dados sintéticos. A abertura do dashboard manteve 5 GETs e 14 SELECTs com 1 ou 50 hábitos.
 
 **Validação local da etapa 4 em 18/12/2026** — passaram 12 testes Java, incluindo dois com Testcontainers, lint, build, Flyway com reinício e os fluxos HTTP e Chrome nos perfis `default` e `docker`. O [teste com duas contas](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) conferiu filtros, totais, sequência de 41 dias interrompida por um registro parcial e a coleção de registros sem carregar. As três rotas de histórico rejeitaram datas inválidas, intervalos incompletos, invertidos e excessivos com HTTP 400. Em UTC e São Paulo, os dois históricos mantiveram a última seleção após receber a resposta atrasada. Concorrência, reversão de gravação, exclusão e isolamento continuaram passando.
 

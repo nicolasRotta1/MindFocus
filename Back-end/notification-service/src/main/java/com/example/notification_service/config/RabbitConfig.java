@@ -29,21 +29,14 @@ public class RabbitConfig {
     @Value("${mindfocus.rabbitmq.queues.listener-habito:habito.criado.listener.queue}")
     private String habitoListenerQueue;
 
-    @Value("${mindfocus.rabbitmq.routing-keys.habito-criado:habito.criado}")
-    private String habitoCriadoRoutingKey;
+    @Value("${mindfocus.rabbitmq.routing-keys.notification:habito.criado}")
+    private String notificationRoutingKey;
 
-    /**
-     * 1. Define o conversor JSON (Jackson). Essencial para desserializar o DTO (HabitoEvent)
-     * enviado como JSON pelo microsserviço de Hábito.
-     */
     @Bean
     public MessageConverter jsonMessageConverter() {
         return new Jackson2JsonMessageConverter();
     }
 
-    /**
-     * 2. Configura o RabbitTemplate com o conversor JSON.
-     */
     @Bean
     public RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory) {
         RabbitTemplate template = new RabbitTemplate(connectionFactory);
@@ -52,38 +45,21 @@ public class RabbitConfig {
         return template;
     }
 
-    // --- Queues e Exchange ---
-
-    /**
-     * 3. Define a fila específica para ouvir eventos de Hábito.
-     * Esta fila é exclusiva do Notification Service.
-     */
     @Bean
     public Queue habitoCreatedListenerQueue() {
-        // QueueBuilder.durable garante que a fila sobreviva ao restart do RabbitMQ.
         return QueueBuilder.durable(habitoListenerQueue).build();
     }
 
-    /**
-     * 4. Define o Exchange (Tópico) - o ponto central de roteamento de eventos.
-     * Deve ser o mesmo nome usado pelo serviço de Hábito.
-     */
     @Bean
     public TopicExchange eventExchange() {
-        // Durable=true, AutoDelete=false
         return new TopicExchange(exchangeName, true, false);
     }
 
-    /**
-     * 5. Cria a ligação (Binding) entre a fila e o Exchange.
-     * Isso garante que apenas as mensagens com a chave 'habito.criado' (usada no serviço
-     * produtor) cheguem a esta fila de notificação.
-     */
     @Bean
-    public Binding habitoCreatedBinding(Queue habitoCreatedListenerQueue, TopicExchange eventExchange) {
+    public Binding notificationBinding(Queue habitoCreatedListenerQueue, TopicExchange eventExchange) {
         return BindingBuilder.bind(habitoCreatedListenerQueue)
                 .to(eventExchange)
-                .with(habitoCriadoRoutingKey);
+                .with(notificationRoutingKey);
     }
 
     @Bean

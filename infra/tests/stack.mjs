@@ -21,7 +21,7 @@ export function brokerClient() {
   const base = 'http://' + compose('port', 'rabbitmq', '15672') + '/api/'
   return async (path, body) => {
     const response = await fetch(base + path, {
-      method: 'POST',
+      method: body === undefined ? 'GET' : 'POST',
       headers: {
         Authorization: 'Basic ' + Buffer.from('focus_test:' + secret).toString('base64'),
         'Content-Type': 'application/json',
@@ -32,12 +32,6 @@ export function brokerClient() {
     if (!response.ok) throw new Error('RabbitMQ HTTP ' + response.status)
     return response.json()
   }
-}
-
-export function queueStatus() {
-  const output = compose('exec', '-T', 'rabbitmq', 'rabbitmqctl', '-q', 'list_queues',
-    'name', 'messages_ready', 'messages_unacknowledged', 'consumers')
-  console.log('Fila, prontas, em processamento, consumidores\n' + output)
 }
 
 export async function withStack(run, services = []) {

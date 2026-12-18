@@ -59,6 +59,12 @@ Em **Ver Histórico**, consulte o valor e a meta de cada dia. A seleção inicia
 
 Os filtros aceitam até 3.660 dias por consulta. Ao trocar as datas rapidamente, vale a última seleção. A tela usa as datas de calendário da API mesmo quando o navegador está em outro fuso. Cada mês do período tem seu próprio calendário.
 
+# Notificações internas
+
+Abra o sino no dashboard para consultar os avisos de criação, edição e exclusão de hábitos. O número indica quantos estão pendentes de leitura. Selecione **Marcar como lida** para atualizar a contagem e manter o aviso na lista. Use **Esc** para fechar.
+
+A entrega é assíncrona. O dashboard consulta o contador ao abrir e após essas três operações. Abrir o sino atualiza a lista e a contagem. A conclusão diária não gera aviso. Não há lembretes agendados ou envio por e-mail.
+
 # Autenticação
 
 O login usa e-mail ou telefone. A sessão mantém o JWT em `localStorage`. As rotas privadas compartilham o perfil obtido na entrada e atualizam o nome após salvar. O formulário aceita um ou ambos os contatos. A troca de senha fica fora desse fluxo.

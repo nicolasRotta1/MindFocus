@@ -6,8 +6,8 @@ export interface NotificacaoDTO {
   titulo: string;
   mensagem?: string;
   tipo?: string;
-  lida?: boolean;
-  criadaEm?: string;
+  lida: boolean;
+  criadaEm: string;
 }
 
 export async function getNotifications() {
@@ -26,5 +26,3 @@ export async function markAsRead(notificacaoId: string) {
   const url = `${API_NOTIFICATION_BASE_URL}${API_ENDPOINTS.NOTIFICATIONS.MARK_READ(notificacaoId)}`;
   await api.put(url);
 }
-
-export default { getNotifications, getUnreadCount, markAsRead };

@@ -22,9 +22,9 @@
 }
 
 .mf-streak-row {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.5rem;
 }
 
 .mf-streak-item {
@@ -35,8 +35,8 @@
 }
 
 .mf-streak-circle {
-  width: 40px;
-  height: 40px;
+  width: min(100%, 40px);
+  aspect-ratio: 1;
   border-radius: 9999px;
   display: flex;
   align-items: center;

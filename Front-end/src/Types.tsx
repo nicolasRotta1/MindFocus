@@ -25,7 +25,6 @@ export interface HabitResponse {
   dataConsulta: string;
   criadoEm: string;
   atualizadoEm: string; 
-  notificacaoAtiva?: boolean; 
 }
 
 export interface DashboardUsuario {

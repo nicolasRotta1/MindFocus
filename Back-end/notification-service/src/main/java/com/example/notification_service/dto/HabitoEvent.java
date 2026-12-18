@@ -17,7 +17,7 @@ public class HabitoEvent implements Serializable {
     private String nome;
     private String userEmail;
     private UUID usuarioId;
-    private String evento; // "CRIADO", "CONCLUIDO", "ATUALIZADO"
+    private String evento; // "CRIADO", "ATUALIZADO", "DELETADO" ou "CONCLUIDO" (legado)
     private LocalDateTime timestamp;
 
     // Construtor padrão (NECESSÁRIO para desserialização JSON pelo Jackson)

@@ -16,7 +16,6 @@ export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null
   const [nome, setNome] = useState('');
   const [tipo, setTipo] = useState<HabitType>('SIM_NAO');
   const [frequencia, setFrequencia] = useState<HabitFrequency>('DIARIO');
-  const [notificacaoAtiva, setNotificacaoAtiva] = useState(true);
   const [metaValor, setMetaValor] = useState<number | string>('');
   const [unidade, setUnidade] = useState('');
   const [saving, setSaving] = useState(false);
@@ -26,14 +25,12 @@ export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null
       setNome(editing.nome ?? '');
       setTipo(editing.tipo);
       setFrequencia(editing.frequencia);
-      setNotificacaoAtiva(editing.notificacaoAtiva ?? true);
       setMetaValor(editing.metaValor ?? '');
       setUnidade(editing.unidade ?? '');
     } else {
       setNome('');
       setTipo('SIM_NAO');
       setFrequencia('DIARIO');
-      setNotificacaoAtiva(true);
       setMetaValor('');
       setUnidade('');
     }
@@ -172,20 +169,6 @@ export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null
               />
             </>
           )}
-
-          <div className="mf-notif-row">
-            <div>
-              <p className="mf-notif-title">Habilitar Notificações</p>
-              <p className="mf-notif-desc">Receba lembretes</p>
-            </div>
-            <button
-              type="button"
-              className={`mf-toggle ${notificacaoAtiva ? 'on' : ''}`}
-              onClick={() => setNotificacaoAtiva((s) => !s)}
-            >
-              <div className="mf-toggle-knob" />
-            </button>
-          </div>
 
           <div className="mf-form-actions">
             <button type="button" onClick={onClose} className="mf-btn mf-btn-outline">Cancelar</button>

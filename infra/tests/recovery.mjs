@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { brokerClient } from './stack.mjs'
+import { brokerClient, compose } from './stack.mjs'
 
 async function waitFor(label, check) {
   const end = Date.now() + 30000
@@ -13,14 +13,76 @@ async function waitFor(label, check) {
   assert.fail('Tempo excedido em ' + label)
 }
 
-export async function checkRecovery(db) {
+const delivery = 'habito.criado.listener.queue'
+const errorsQueue = delivery + '.errors'
+
+async function inspect(broker, queue, count) {
+  const messages = await broker('queues/%2F/' + queue + '/get', {
+    count, ackmode: 'ack_requeue_true', encoding: 'auto', truncate: 100000,
+  })
+  return messages.map(message => JSON.parse(message.payload))
+}
+
+// Sem o consumidor, a própria fila de entrega permite conferir o contrato do produtor.
+export async function checkNotifications(api, token) {
   const broker = brokerClient()
-  const inspect = async (queue, count) => {
-    const messages = await broker('queues/%2F/' + queue + '/get', {
-      count, ackmode: 'ack_requeue_true', encoding: 'auto', truncate: 100000,
-    })
-    return messages.map(message => JSON.parse(message.payload))
+  const { usuarioId } = await api('/habitos/dashboard/usuario', token)
+  const list = () => api('/notifications', token)
+  const unread = () => api('/notifications/unread/count', token)
+  assert.deepEqual(await list(), [])
+  assert.equal(await unread(), 0)
+  compose('stop', 'notification-service')
+  const created = 'Alongamento'
+  const updated = 'Respirar'
+  const { id } = await api('/habitos', token, { nome: created })
+  const path = '/habitos/' + id
+  await api(path, token, { nome: updated }, 'PUT')
+  await api(path + '/concluir', token, {})
+  assert.equal((await api(path, token)).concluido, true)
+  await api(path, token, undefined, 'DELETE', 204)
+  assert.deepEqual(await api('/habitos', token), [])
+
+  const queues = await broker('queues/%2F')
+  assert.deepEqual(queues.map(q => q.name).sort(), [delivery, errorsQueue])
+  assert.ok(queues.every(q => q.durable))
+  const events = await inspect(broker, delivery, 10)
+  assert.deepEqual(events.map(e => e.evento).sort(), ['ATUALIZADO', 'CRIADO', 'DELETADO'])
+  assert.equal(new Set(events.map(e => e.eventoId)).size, 3)
+  for (const event of events) {
+    assert.equal(event.versao, 1)
+    assert.match(event.eventoId, /^[a-f0-9-]{36}$/)
+    assert.equal(event.usuarioId, usuarioId)
+    assert.equal(event.habitoId, id)
+    assert.equal(event.nome, event.evento === 'CRIADO' ? created : updated)
+    assert.ok(event.timestamp)
   }
+
+  compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', 'notification-service')
+  await waitFor('três notificações após reinício', async () => (await unread()) === 3)
+  const items = await list()
+  assert.equal(items.length, 3)
+  for (const event of events) {
+    const item = items.find(n => n.id === event.eventoId)
+    assert.equal(item.usuarioId, usuarioId)
+    assert.equal(item.tipo, event.evento)
+    assert.equal(item.lida, false)
+    assert.ok(item.mensagem.includes(event.nome))
+    assert.ok(!item.mensagem.includes('<strong>'))
+  }
+  const original = events.find(e => e.evento === 'CRIADO')
+  const notification = '/notifications/' + original.eventoId
+  for (let i = 0; i < 2; i++) {
+    await api(notification + '/read', token, undefined, 'PUT', 200)
+    assert.equal((await api(notification, token)).lida, true)
+    assert.equal(await unread(), 2)
+  }
+  assert.deepEqual((await list()).filter(item => item.lida).map(item => item.id), [original.eventoId])
+  console.log('Duas filas, três eventos durante indisponibilidade, entrega única e leitura idempotente OK')
+  return original
+}
+
+export async function checkRecovery(db, original) {
+  const broker = brokerClient()
   async function publish(event) {
     const result = await broker('exchanges/%2F/mindfocus.event.exchange/publish', {
       properties: { content_type: 'application/json', delivery_mode: 2 },
@@ -29,10 +91,6 @@ export async function checkRecovery(db) {
     assert.ok(result.routed)
   }
 
-  // Usar uma cópia produzida pelo serviço real no broker isolado.
-  const [original] = await inspect('mindfocus.notification.queue', 1)
-  assert.equal(original.versao, 1)
-  assert.match(original.eventoId, /^[a-f0-9-]{36}$/)
   const make = nome => ({ ...original, nome, eventoId: randomUUID(), habitoId: randomUUID() })
   const temporary = make('Falha transitoria')
   const permanent = make('Falha persistente')
@@ -47,8 +105,6 @@ export async function checkRecovery(db) {
       ['%' + event.nome + '%'])
     return row.n
   }
-  const [read] = await db.execute('UPDATE notificacoes SET lida = 1 WHERE id = UUID_TO_BIN(?)', [original.eventoId])
-  assert.equal(read.affectedRows, 1)
   await publish(original)
   await publish(legacy)
   await publish(legacy)
@@ -72,7 +128,7 @@ export async function checkRecovery(db) {
     await publish(invalid)
     await waitFor('nova tentativa', () => count(temporary))
     const errors = await waitFor('fila de erros', async () => {
-      const events = await inspect('habito.criado.listener.queue.errors', 10)
+      const events = await inspect(broker, errorsQueue, 10)
       return events.length >= 2 && events
     })
     assert.deepEqual(errors.map(e => e.eventoId).sort(), [permanent.eventoId, invalid.eventoId].sort())

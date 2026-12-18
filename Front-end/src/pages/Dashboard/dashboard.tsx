@@ -25,6 +25,7 @@ export default function Dashboard() {
   const [habits, setHabits] = useState<HabitResponse[]>([]);
   const [dashboard, setDashboard] = useState<DashboardUsuario | null>(null);
   const [saving, setSaving] = useState(false);
+  const [notificationRevision, setNotificationRevision] = useState(0);
   const [progressError, setProgressError] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editing, setEditing] = useState<HabitResponse | null>(null);
@@ -99,11 +100,16 @@ export default function Dashboard() {
   const handleUnconclude = (id: number | string) =>
     saveProgress(() => unconcludeHabit(id));
 
+  const reloadAfterChange = () => {
+    setNotificationRevision(current => current + 1);
+    return load();
+  };
+
   const handleDelete = async (id: number | string) => {
     if (!confirm('Deseja realmente excluir este hábito?')) return;
     try {
       await deleteHabit(id);
-      await load();
+      await reloadAfterChange();
     } catch (err) {
       alert(errorMessage(err, 'Erro ao excluir hábito.'));
     }
@@ -118,7 +124,7 @@ export default function Dashboard() {
     <div className="mf-app-root">
       <Sidebar />
       <div className="mf-main-content">
-        <HeaderDashboard streak={dashboard?.streakAtual} />
+        <HeaderDashboard streak={dashboard?.streakAtual} revision={notificationRevision} />
 
         <main className="mf-main-padded">
           <StatsCards
@@ -197,7 +203,7 @@ export default function Dashboard() {
         isOpen={isModalOpen}
         onClose={() => { setIsModalOpen(false); setEditing(null); }}
         editing={editing}
-        onSaved={() => load()}
+        onSaved={reloadAfterChange}
       />
     </div>
   );

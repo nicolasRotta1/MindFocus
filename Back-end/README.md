@@ -263,12 +263,25 @@ RABBITMQ_PASSWORD=
 
 ---
 
+# Notificações internas
+
+O JWT identifica a conta. A lista vem em ordem decrescente de criação. O campo `lida` indica se a pessoa já marcou o aviso. As novas mensagens são texto simples.
+
+| Método | Rota | Resultado |
+| --- | --- | --- |
+| GET | `/api/notifications` | Lista da conta, incluindo as lidas |
+| GET | `/api/notifications/unread/count` | Número de avisos ainda não lidos |
+| GET | `/api/notifications/{id}` | Um aviso da conta |
+| PUT | `/api/notifications/{id}/read` | HTTP 200, inclusive ao repetir a leitura |
+
+Consultar ou marcar um aviso de outra conta retorna HTTP 403. Um ID inexistente retorna HTTP 404.
+
 # Integração com RabbitMQ
 
-O produtor publica `CRIADO`, `ATUALIZADO` e `DELETADO` no exchange `mindfocus.event.exchange`. A fila de entrega é `habito.criado.listener.queue`, ligada pela chave `habito.criado`. O consumidor também entende `CONCLUIDO`. A conclusão diária ainda não publica evento.
+Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/RabbitMQ/HabitoProducer.java) publica um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. A conclusão diária não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
 
-O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habitoId`, `usuarioId`, `nome`, `userEmail` opcional, `evento` e `timestamp` local. Implante primeiro o consumidor compatível. A gravação da notificação interna usa o UUID do evento como chave primária. Reentregas mantêm o estado de leitura. Mensagens antigas sem versão nem ID usam um UUID calculado a partir de usuário, hábito, ação, instante e nome. Dois eventos legados idênticos são indistinguíveis. A regra só vale para mensagens processadas pelo novo consumidor.
+O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habitoId`, `usuarioId`, `nome`, `userEmail` opcional, `evento` e `timestamp` local. A gravação da notificação interna usa o UUID do evento como chave primária. Reentregas mantêm o estado de leitura. Mensagens antigas sem versão nem ID usam um UUID calculado a partir de usuário, hábito, ação, instante e nome. Dois eventos legados idênticos são indistinguíveis. A regra só vale para mensagens processadas pelo novo consumidor.
 
 Após três tentativas de processamento, o listener envia a mensagem à fila durável `habito.criado.listener.queue.errors`. Ele exige confirmação de publicação e roteamento antes de liberar a entrega original. Para reprocessar, corrija a causa, confira a versão e republique na fila de entrega preservando o ID. Confirme a gravação antes de retirar a cópia da fila de erros. O [teste de recuperação](../infra/tests/recovery.mjs) usa apenas o broker descartável.
 
-Se o broker estiver indisponível durante a publicação, o hábito pode ser salvo sem gerar a notificação. O projeto acadêmico aceita essa limitação. A etapa 5 prioriza a fila utilizada na demonstração e a coerência da interface. Uma outbox transacional fica como extensão opcional.
+Se o broker estiver indisponível durante a publicação, o hábito pode ser salvo sem gerar a notificação. O projeto acadêmico aceita essa limitação. Uma outbox transacional fica como extensão opcional.

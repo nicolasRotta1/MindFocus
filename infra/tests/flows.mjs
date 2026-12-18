@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
-import { queueStatus, withStack } from './stack.mjs'
-import { checkRecovery } from './recovery.mjs'
+import { withStack } from './stack.mjs'
+import { checkNotifications, checkRecovery } from './recovery.mjs'
 import { checkDailyProgress, checkCorrection } from './progress.mjs'
 import { checkCalendar } from './calendar.mjs'
 import { measure } from './metrics.mjs'
@@ -100,6 +100,7 @@ async function checkHttp() {
   await api(profile, token, user, 'PUT', 200, await currentRevision(token))
   await api('/habitos', token, { nome: '' }, 'POST', 400)
   await api('/habitos', token, { nome: 'Ler', tipo: 'QUANTITATIVO' }, 'POST', 400)
+  const originalEvent = await checkNotifications(api, token)
   const habit = await createHabit(token, 'Leitura')
   assert.deepEqual(habit, {
     id: habit.id, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
@@ -132,22 +133,7 @@ async function checkHttp() {
   await api(path + '/desconcluir', token, {})
   assert.equal((await api(path + '/stats', token)).totalConclusoes, 0)
   console.log('HTTP: cadastro, login, perfil, validação, criação, conclusão, estatísticas e histórico OK')
-  return token
-}
-
-async function checkNotification(token) {
-  await createHabit(token, 'Notificação isolada')
-  const deadline = Date.now() + 30000
-  let received = false
-  while (Date.now() < deadline) {
-    const notifications = await api('/notifications', token)
-    received = notifications.some(n => n.tipo === 'CRIADO' && n.mensagem.includes('Notificação isolada'))
-    if (received) break
-    await delay(500)
-  }
-  queueStatus()
-  assert.ok(received, 'Notificação de criação ausente após 30 segundos')
-  console.log('Entrega da notificação OK')
+  return { token, originalEvent }
 }
 
 async function checkBrowser(page, frontend) {
@@ -159,7 +145,12 @@ async function checkBrowser(page, frontend) {
   await page.click('button[type=submit]')
   await page.waitForURL('**/login')
   await signIn(page, email)
+  const bell = page.getByRole('button', { name: 'Notificações' })
+  await bell.click()
+  await page.getByText(/Ao criar, editar ou excluir um hábito/).waitFor()
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Adicionar hábito' }).click()
+  assert.equal(await page.getByText('Habilitar Notificações').count(), 0)
   await page.getByPlaceholder('Ex: Meditar').fill('Caminhar')
   await page.getByRole('button', { name: 'Salvar Hábito' }).click()
   await page.getByRole('button', { name: 'Concluir', exact: true }).click()
@@ -167,6 +158,20 @@ async function checkBrowser(page, frontend) {
   await done.waitFor()
   await page.reload()
   await done.waitFor()
+  await bell.getByText('1', { exact: true }).waitFor()
+  await bell.click()
+  const notifications = page.getByRole('region', { name: 'Notificações' })
+  await notifications.getByText('Você criou o hábito “Caminhar”.').waitFor()
+  assert.equal(await notifications.getByRole('article').count(), 1)
+  await notifications.getByRole('button', { name: 'Marcar como lida' }).click()
+  await notifications.getByText('Lida', { exact: true }).waitFor()
+  assert.equal(await bell.locator('.mf-notif-count').count(), 0)
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await bell.click()
+  await notifications.getByText('Lida', { exact: true }).waitFor()
+  assert.equal(await bell.locator('.mf-notif-count').count(), 0)
+  await bell.click()
   await page.getByTitle('Ver Histórico').click()
   await page.waitForURL('**/history')
   await page.waitForLoadState('networkidle')
@@ -376,6 +381,16 @@ async function checkDeletion(page, frontend, database, firstToken) {
   assert.deepEqual(await api('/usuarios/atual', token), user)
   assert.deepEqual(await api('/habitos', token), [])
   assert.deepEqual(await api('/notifications', token), [])
+  const [other] = (await api('/notifications', firstToken)).filter(n => !n.lida)
+  const otherPath = '/notifications/' + other.id
+  for (const [method, suffix] of [['GET', ''], ['PUT', '/read']]) {
+    const response = await fetch('http://127.0.0.1:' + notificationPort + '/api' + otherPath + suffix, {
+      method, headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000),
+    })
+    assert.equal(response.status, 403)
+    await response.body?.cancel()
+  }
+  assert.equal((await api(otherPath, firstToken)).lida, false)
   const first = await api('/habitos', firstToken)
   const firstId = (await api('/habitos/dashboard/usuario', firstToken)).usuarioId
   await api('/usuarios/' + firstId, token, undefined, 'GET', 404)
@@ -398,6 +413,13 @@ async function checkDeletion(page, frontend, database, firstToken) {
   const deadline = Date.now() + 30000
   while ((await counts()).notificacoes === 0 && Date.now() < deadline) await delay(250)
   assert.deepEqual(await counts(), { usuarios: 1, habitos: 1, registros: 1, notificacoes: 1 })
+  await page.getByRole('button', { name: 'Notificações' }).click()
+  await page.getByText('Você criou o hábito “Hábito do celular”.').waitFor()
+  await assertFits(page)
+  await page.getByRole('button', { name: 'Marcar como lida' }).click()
+  await page.getByText('Lida', { exact: true }).waitFor()
+  assert.equal(await api('/notifications/unread/count', token), 0)
+  await page.keyboard.press('Escape')
 
   await page.getByRole('button', { name: 'Perfil', exact: true }).click()
   page.on('dialog', dialog => dialog.accept())
@@ -467,9 +489,8 @@ async function benchmark(page, frontend, database) {
 }
 
 await withStack(async (frontend, database) => {
-  const token = await checkHttp()
+  const { token, originalEvent } = await checkHttp()
   await checkDailyProgress(database, api, token)
-  await checkNotification(token)
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
   try {
     const context = await browser.newContext({
@@ -489,5 +510,5 @@ await withStack(async (frontend, database) => {
   } finally {
     await browser.close()
   }
-  await checkRecovery(database)
+  await checkRecovery(database, originalEvent)
 })

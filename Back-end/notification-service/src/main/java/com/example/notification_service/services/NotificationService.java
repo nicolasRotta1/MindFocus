@@ -1,7 +1,6 @@
 package com.example.notification_service.services;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Set;
 import java.util.UUID;
 
 import jakarta.persistence.EntityManager;
@@ -15,7 +14,6 @@ import com.example.notification_service.repositories.NotificacaoRepository;
 @Service
 public class NotificationService {
 
-    private static final Set<String> TIPOS = Set.of("CRIADO", "ATUALIZADO", "DELETADO", "CONCLUIDO");
     private final NotificacaoRepository notificacaoRepository;
     private final EntityManager entityManager;
 
@@ -27,18 +25,19 @@ public class NotificationService {
     @Transactional
     public void processarEvento(HabitoEvent event) {
         if (event == null || event.getUsuarioId() == null || event.getHabitoId() == null
-                || event.getEvento() == null || !TIPOS.contains(event.getEvento())
+                || event.getEvento() == null
                 || event.getNome() == null || event.getNome().isBlank() || event.getTimestamp() == null) {
             throw new IllegalArgumentException("Evento de hábito inválido");
         }
 
+        var texto = textoDoEvento(event);
         UUID id = identificador(event);
         if (notificacaoRepository.existsById(id)) return;
 
         // A PK garante unicidade mesmo com consumidores concorrentes. Não fazer merge:
         // uma reentrega não pode sobrescrever o estado de leitura da notificação.
-        entityManager.persist(new Notificacao(id, event.getUsuarioId(), gerarTitulo(event),
-                gerarMensagem(event), event.getEvento()));
+        entityManager.persist(new Notificacao(id, event.getUsuarioId(), texto.titulo(),
+                texto.mensagem(), event.getEvento()));
     }
 
     private UUID identificador(HabitoEvent event) {
@@ -53,33 +52,16 @@ public class NotificationService {
         return event.getEventoId();
     }
 
-    private String gerarTitulo(HabitoEvent event) {
-        String tipoEvento = event.getEvento().toUpperCase();
+    private record Texto(String titulo, String mensagem) {}
 
-        return switch (tipoEvento) {
-            case "CRIADO" -> "Novo Hábito Criado!";
-            case "CONCLUIDO" -> "Parabéns! Hábito Concluído";
-            case "ATUALIZADO" -> "Hábito Atualizado";
-            case "DELETADO" -> "Hábito Removido";
-            default -> "Atualização no seu Hábito";
-        };
-    }
-
-    private String gerarMensagem(HabitoEvent event) {
-        String nomeHabito = event.getNome() != null ? event.getNome() : "Sem nome";
-        String tipoEvento = event.getEvento().toUpperCase();
-
-        return switch (tipoEvento) {
-            case "CRIADO" ->
-                    String.format("Você acabou de criar o hábito <strong>%s</strong>! Vamos manter o foco?", nomeHabito);
-            case "CONCLUIDO" ->
-                    String.format("Incrível! Você concluiu <strong>%s</strong> hoje. Continue assim!", nomeHabito);
-            case "ATUALIZADO" ->
-                    String.format("O hábito <strong>%s</strong> foi atualizado com sucesso.", nomeHabito);
-            case "DELETADO" ->
-                    String.format("O hábito <strong>%s</strong> foi removido da sua lista.", nomeHabito);
-            default ->
-                    String.format("Algo aconteceu com seu hábito: %s", nomeHabito);
+    private Texto textoDoEvento(HabitoEvent event) {
+        String nome = "“" + event.getNome() + "”.";
+        return switch (event.getEvento()) {
+            case "CRIADO" -> new Texto("Hábito criado", "Você criou o hábito " + nome);
+            case "ATUALIZADO" -> new Texto("Hábito atualizado", "Você atualizou o hábito " + nome);
+            case "DELETADO" -> new Texto("Hábito removido", "Você removeu o hábito " + nome);
+            case "CONCLUIDO" -> new Texto("Hábito concluído", "Você concluiu o hábito " + nome);
+            default -> throw new IllegalArgumentException("Tipo de evento inválido");
         };
     }
 }
