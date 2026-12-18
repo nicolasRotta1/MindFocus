@@ -62,8 +62,9 @@ As respostas de validação incluem mensagens por campo. Nos demais erros, `erro
   "progresso": 0,
   "streakAtual": 0,
   "status": "PENDENTE",
-  "criadoEm": "13/12/2026 - 12:00",
-  "atualizadoEm": "13/12/2026 - 12:00"
+  "dataConsulta": "2026-12-13",
+  "criadoEm": "2026-12-13T12:00:00",
+  "atualizadoEm": "2026-12-13T12:00:00"
 }
 ```
 
@@ -73,13 +74,15 @@ O POST e o PUT recebem `nome` (obrigatório), `tipo`, `frequencia`, `metaValor` 
 
 Para renomear, basta enviar `{"nome":"Ler um livro"}` no PUT. Os campos omitidos são preservados. Se já houver 4 de 10 páginas registradas hoje, o cartão continuará mostrando 4 páginas e 40%.
 
-Hábitos quantitativos precisam de uma meta positiva. A unidade é opcional. Para removê-la, envie uma string vazia. Ao mudar a meta ou o tipo, o serviço recalcula o progresso de hoje a partir do registro existente. Mudar para `SIM_NAO` remove a meta e a unidade e considera o dia concluído se houver registro. O histórico ainda usa a configuração atual do hábito. A etapa 3B.3 trata dessa limitação.
+Hábitos quantitativos precisam de uma meta positiva. A unidade é opcional. Para removê-la, envie uma string vazia. Ao mudar a meta ou o tipo, o serviço recalcula o progresso de hoje a partir do registro existente. Mudar para `SIM_NAO` remove a meta e a unidade e considera o dia concluído se houver registro. A edição só altera a configuração do registro de hoje. As datas anteriores mantêm o tipo, a meta e a unidade que tinham ao fim de cada dia.
 
 ```json
 { "nome": "Ler um livro", "tipo": "QUANTITATIVO", "frequencia": "DIARIO", "metaValor": 10, "unidade": "páginas" }
 ```
 
 ## Registro diário
+
+O serviço usa um `Clock` com fuso `America/Sao_Paulo` por padrão. A propriedade Spring `mindfocus.fuso` aceita outro identificador, como `UTC`. A data de referência é a mesma para todos os usuários. O campo `dataConsulta` usa `YYYY-MM-DD`. Os campos `criadoEm` e `atualizadoEm` usam data e hora locais em ISO 8601, sem deslocamento. Ao consultar depois da meia-noite, um hábito sem registro no novo dia aparece pendente com progresso zero. A consulta usa os registros por data, mesmo se as colunas de resumo do hábito ainda refletirem a última gravação.
 
 Para registrar ou corrigir o dia, faça um único `POST /api/habitos/{habitoId}/concluir`. O serviço valida o dono, bloqueia o hábito e salva o registro e o resumo na mesma transação. A chave única de hábito e data permite corrigir o valor sem criar outro registro. A rota separada de progresso foi removida.
 
@@ -103,7 +106,14 @@ Exemplo de resposta para 4 de 10 páginas.
 
 A lista e a consulta individual retornam o valor quantitativo em `valorHoje` quando registrado, inclusive zero. A sequência `streakAtual` conta dias consecutivos concluídos a partir de hoje. Apenas quem atingiu a meta recebe 100%. Um registro de 1 em 3 mantém o valor 1 e aparece como 33%. Um valor abaixo da meta fica em até 99%.
 
-Os filtros `status` e `concluido`, as estatísticas, o histórico de conclusões e os totais do dashboard seguem a mesma regra. Consulte `GET /api/habitos/{habitoId}/historico-progresso?de=2026-12-01&ate=2026-12-15` para incluir registros parciais. Dias sem registro têm progresso zero e omitem `valor`.
+Os filtros `status` e `concluido`, as estatísticas, o histórico de conclusões e os totais do dashboard seguem a mesma regra. Consulte `GET /api/habitos/{habitoId}/historico-progresso?de=2026-12-01&ate=2026-12-15` para incluir registros parciais. Dias sem registro têm progresso zero e omitem `valor`, `tipo`, `metaValor` e `unidade`. Um dia com registro traz o tipo salvo. Em hábitos quantitativos, a resposta inclui também a meta, o valor informado e a unidade, quando houver. O exemplo mostra dois itens de `historico` após mudar a configuração entre os dias.
+
+```json
+[
+  { "data": "2024-12-31", "progresso": 40, "valor": 4, "tipo": "QUANTITATIVO", "metaValor": 10, "unidade": "páginas" },
+  { "data": "2025-01-01", "progresso": 100, "valor": 20, "tipo": "QUANTITATIVO", "metaValor": 20, "unidade": "minutos" }
+]
+```
 
 ## Verificar se hábito foi concluído hoje
 

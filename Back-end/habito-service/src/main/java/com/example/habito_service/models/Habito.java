@@ -8,9 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import com.example.habito_service.enums.FrequenciaHabito;
 import com.example.habito_service.enums.StatusHabito;
@@ -75,11 +73,9 @@ public class Habito {
     private java.util.List<HabitoConcluido> concluidoList = new java.util.ArrayList<>();
 
     // Auditoria e timestamps
-    @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
-    @UpdateTimestamp
     private LocalDateTime atualizadoEm;
 
     // Progresso do hábito (0-100%)
@@ -124,6 +120,7 @@ public class Habito {
     // Mantém as colunas de resumo sincronizadas na mesma transação do registro.
     public void recalcularProgresso(LocalDate dia) {
         var registro = registroEm(dia);
+        registro.ifPresent(HabitoConcluido::copiarConfiguracao);
         progresso = registro.map(HabitoConcluido::percentual).orElse(0);
         concluido = registro.filter(HabitoConcluido::atingiuMeta).isPresent();
         status = concluido ? StatusHabito.CONCLUIDO : StatusHabito.PENDENTE;

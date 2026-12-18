@@ -5,7 +5,6 @@ import com.example.habito_service.dto.HabitoResponse;
 import com.example.habito_service.enums.FrequenciaHabito;
 import com.example.habito_service.enums.StatusHabito;
 import com.example.habito_service.enums.TipoHabito;
-import com.example.habito_service.models.Habito;
 import com.example.habito_service.services.HabitoService;
 import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -72,8 +71,7 @@ public class HabitoController {
     // ============================
     @GetMapping("/{id}")
     public ResponseEntity<HabitoResponse> buscarPorId(@PathVariable UUID id) {
-        Habito habito = habitoService.buscarPorId(id);
-        return ResponseEntity.ok(HabitoResponse.fromEntity(habito));
+        return ResponseEntity.ok(habitoService.consultarHabito(id));
     }
 
 

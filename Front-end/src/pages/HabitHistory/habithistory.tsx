@@ -1,65 +1,61 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar } from 'lucide-react';
-import { getHabitProgressHistory, getDashboardHistory, getHabitById } from '../../Services/HabitsService';
+import { getHabitProgressHistory, getDashboardHistory, getHabitById, getDashboardUsuario } from '../../Services/HabitsService';
 import type { ProgressHistoryItem } from '../../Services/HabitsService';
+import { addDays, calendarDate, fullDate, monthTitle } from '../../calendar';
 import './habithistory.css';
 import Sidebar from '../../components/SideBar/sidebar';
 
 export default function HabitHistory() {
   const { id } = useParams<{ id: string }>();
+  return <History key={id ?? 'rotina'} id={id} />;
+}
+
+function History({ id }: { id?: string }) {
   const navigate = useNavigate();
-
-  const [history, setHistory] = useState<ProgressHistoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [created, setCreated] = useState('');
   const [error, setError] = useState('');
-  const [startDate, setStartDate] = useState(
-    new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0]
-  );
-  const [endDate, setEndDate] = useState(new Date().toISOString().split('T')[0]);
+  const [result, setResult] = useState<{ range: string; days: ProgressHistoryItem[] }>();
 
   useEffect(() => {
-    loadHistory();
-  }, [startDate, endDate]);
+    let active = true;
+    const reference = id ? getHabitById(id) : getDashboardUsuario();
+    reference.then(data => {
+      if (!active) return;
+      if ('criadoEm' in data) setCreated(data.criadoEm.slice(0, 10));
+      setStartDate(addDays(data.dataConsulta, -30));
+      setEndDate(data.dataConsulta);
+    }).catch(() => {
+      if (active) setError('Erro ao consultar a data de referência.');
+    });
+    return () => { active = false; };
+  }, [id]);
+
+  const invalid = Boolean(startDate && endDate && startDate > endDate);
+  const from = startDate && startDate < created ? created : startDate;
+  const range = from + '/' + endDate;
+  const canLoad = Boolean(from && endDate && from <= endDate);
 
   useEffect(() => {
-    // Recarregar ao montar o componente (garante dados atualizados)
-    loadHistory();
-  }, []);
-
-  const loadHistory = async () => {
-    try {
-      setLoading(true);
-      let data: ProgressHistoryItem[] = [];
-
-      if (id) {
-        // Histórico de um hábito específico
-        // Buscar data de criação e clamar início para não mostrar datas anteriores
-        const habit = await getHabitById(id);
-        const criadoEm = habit?.criadoEm ? habit.criadoEm.split('T')[0] : undefined;
-        const effectiveStart = criadoEm && new Date(criadoEm) > new Date(startDate) ? criadoEm : startDate;
-
-        data = await getHabitProgressHistory(id, effectiveStart, endDate);
-
-        // Filtrar qualquer registro anterior à criação do hábito, por precaução
-        if (criadoEm) {
-          data = data.filter(d => d.data >= criadoEm);
-        }
-      } else {
-        // Histórico do dashboard: percentual de hábitos concluídos por dia
-        data = await getDashboardHistory(startDate, endDate);
-      }
-
-      setHistory(data || []);
+    if (!canLoad) return;
+    let active = true;
+    const request = id ? getHabitProgressHistory(id, from, endDate) : getDashboardHistory(from, endDate);
+    request.then(days => {
+      if (!active) return;
+      setResult({ range, days });
       setError('');
-    } catch (err) {
-      console.error('Erro ao carregar histórico:', err);
-      setError('Erro ao carregar histórico do hábito');
-      setHistory([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+    }).catch(() => {
+      if (!active) return;
+      setResult({ range, days: [] });
+      setError('Erro ao carregar histórico.');
+    });
+    return () => { active = false; };
+  }, [id, from, endDate, range, canLoad]);
+
+  const history = canLoad && result?.range === range ? result.days : [];
 
   /**
    * Retorna a cor de fundo conforme o progresso:
@@ -75,39 +71,17 @@ export default function HabitHistory() {
     return '#ef4444';
   };
 
-  const generateCalendarDays = () => {
-    const year = new Date(startDate).getFullYear();
-    const month = new Date(startDate).getMonth();
-    const date = new Date(year, month, 1);
-    const days = [];
-
-    // Criar mapa de progresso por data
-    const progressMap = new Map<string, number>();
-    history.forEach(item => {
-      progressMap.set(item.data, item.progresso);
-    });
-
-    while (date.getMonth() === month) {
-      const dateStr = date.toISOString().split('T')[0];
-      const progresso = progressMap.get(dateStr);
-      days.push({
-        date: dateStr,
-        day: date.getDate(),
-        progresso: progresso ?? 0,
-        hasProgress: progresso !== undefined && progresso > 0,
-      });
-      date.setDate(date.getDate() + 1);
-    }
-
-    return days;
-  };
-
-  const calendarDays = generateCalendarDays();
+  const months = new Map<string, ProgressHistoryItem[]>();
+  for (const day of history) {
+    const month = day.data.slice(0, 7);
+    if (!months.has(month)) months.set(month, []);
+    months.get(month)?.push(day);
+  }
   const completedCount = history.filter(h => h.progresso === 100).length;
   const totalPossibleDays = history.length;
   const totalWithProgress = history.filter(h => h.progresso > 0 || (h.valor ?? 0) > 0).length;
 
-  if (loading && history.length === 0) {
+  if (!result && !error && (!startDate || canLoad)) {
     return (
       <div className="mf-app-root">
         <Sidebar />
@@ -135,7 +109,8 @@ export default function HabitHistory() {
             <h1>Histórico de Conclusões</h1>
           </div>
 
-          {error && <div className="history-error">{error}</div>}
+          {invalid ? <div className="history-error" role="alert">A data inicial não pode ser posterior à data final.</div>
+            : error && <div className="history-error" role="alert">{error}</div>}
 
           <div className="history-container">
             {/* Estatísticas */}
@@ -182,40 +157,28 @@ export default function HabitHistory() {
 
             {/* Calendário */}
             <div className="history-calendar">
-              <h3 className="history-calendar-title">
-                {new Date(startDate).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })}
-              </h3>
-
-              <div className="history-weekdays">
-                <div className="history-weekday">Dom</div>
-                <div className="history-weekday">Seg</div>
-                <div className="history-weekday">Ter</div>
-                <div className="history-weekday">Qua</div>
-                <div className="history-weekday">Qui</div>
-                <div className="history-weekday">Sex</div>
-                <div className="history-weekday">Sab</div>
-              </div>
-
-              <div className="history-days">
-                {/* Preencher dias vazios do início */}
-                {Array(new Date(new Date(startDate).getFullYear(), new Date(startDate).getMonth(), 1).getDay())
-                  .fill(null)
-                  .map((_, i) => (
-                    <div key={`empty-${i}`} className="history-day history-day-empty" />
-                  ))}
-
-                {/* Dias do mês */}
-                {calendarDays.map((day) => (
-                  <div
-                    key={day.date}
-                    className={`history-day ${day.hasProgress ? 'history-day-progress' : ''}`}
-                    style={day.hasProgress ? { backgroundColor: getProgressColor(day.progresso) } : {}}
-                    title={`${day.date}: ${day.progresso}%`}
-                  >
-                    {day.day}
-                  </div>
-                ))}
-              </div>
+              {Array.from(months, ([month, days]) => (
+                  <section key={month}>
+                    <h3 className="history-calendar-title">{monthTitle.format(calendarDate(month + '-01'))}</h3>
+                    <div className="history-weekdays">
+                      {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map(name =>
+                        <div className="history-weekday" key={name}>{name}</div>
+                      )}
+                    </div>
+                    <div className="history-days">
+                      {days.map(({ data, progresso }, index) => (
+                        <div key={data} className={progresso > 0 ? 'history-day history-day-progress' : 'history-day'}
+                          style={{
+                            gridColumnStart: index === 0 ? calendarDate(data).getUTCDay() + 1 : undefined,
+                            backgroundColor: progresso > 0 ? getProgressColor(progresso) : undefined,
+                          }}
+                          title={`${data}: ${progresso}%`}>
+                          {Number(data.slice(-2))}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+              ))}
 
               <div className="history-legend">
                 <div className="history-legend-item">
@@ -240,23 +203,22 @@ export default function HabitHistory() {
             {/* Lista de Datas */}
             <div className="history-list">
               <h3>Progresso Registrado</h3>
-              {history.length > 0 ? (
+              {canLoad && result?.range !== range ? (
+                <p className="history-loading">Carregando histórico...</p>
+              ) : history.length > 0 ? (
                 <div className="history-dates">
-                  {history
-                    .sort((a, b) => new Date(b.data).getTime() - new Date(a.data).getTime())
+                  {[...history].reverse()
                     .map((item) => (
                       <div key={item.data} className="history-date-item" style={{ borderLeft: `4px solid ${getProgressColor(item.progresso)}` }}>
                         <Calendar size={16} />
                         <div className="history-date-content">
                           <span className="history-date-label">
-                            {new Date(item.data).toLocaleDateString('pt-BR', {
-                              weekday: 'long',
-                              year: 'numeric',
-                              month: 'long',
-                              day: 'numeric',
-                            })}
+                            {fullDate.format(calendarDate(item.data))}
                           </span>
-                          <span className="history-date-progress">{item.progresso}% {item.valor != null ? `(${item.valor})` : ''}</span>
+                          <span className="history-date-progress">
+                            {item.progresso}%
+                            {item.tipo === 'QUANTITATIVO' && ` (${item.valor ?? 0}/${item.metaValor}${item.unidade ? ' ' + item.unidade : ''})`}
+                          </span>
                         </div>
                       </div>
                     ))}

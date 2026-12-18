@@ -22,7 +22,8 @@ export interface HabitResponse {
   frequencia: HabitFrequency;
   metaValor?: number;
   unidade?: string;
-  criadoEm: string;     
+  dataConsulta: string;
+  criadoEm: string;
   atualizadoEm: string; 
   notificacaoAtiva?: boolean; 
 }

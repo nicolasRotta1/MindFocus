@@ -17,8 +17,8 @@ await withStack(async (_, db) => {
     for (const table of histories) {
       const [rows] = await db.query('SELECT * FROM ?? ORDER BY installed_rank', [table])
       assert.ok(rows.every(row => Number(row.success) === 1), 'Falha em ' + table)
-      const initial = rows.filter(row => row.type === 'SQL' && row.version === '1')
-      assert.equal(initial.length, 1, 'A V1 deve ser aplicada uma vez em ' + table)
+      const versions = rows.filter(row => row.type === 'SQL').map(row => row.version)
+      assert.deepEqual(versions, table === 'flyway_habito_history' ? ['1', '2'] : ['1'], table)
       result[table] = rows
     }
     return result

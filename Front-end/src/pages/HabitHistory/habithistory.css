@@ -183,12 +183,6 @@
   transition: all 0.2s ease;
 }
 
-.history-day-empty {
-  background: transparent;
-  border: none;
-  cursor: auto;
-}
-
 .history-day-progress {
   background: var(--primary);
   color: white;

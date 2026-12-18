@@ -1,7 +1,18 @@
 package com.example.habito_service;
 
 import com.example.habito_service.Exception.GlobalExceptionHandler;
+import com.example.habito_service.RabbitMQ.HabitoProducer;
+import com.example.habito_service.dto.HabitoRequest;
+import com.example.habito_service.dto.ProgressHistoryDTO;
+import com.example.habito_service.enums.TipoHabito;
 import com.example.habito_service.models.Usuario;
+import com.example.habito_service.repositories.HabitoRepository;
+import com.example.habito_service.services.HabitoService;
+import com.example.habito_service.services.HabitoConcluidoService;
+import com.example.habito_service.services.UsuarioService;
+import jakarta.persistence.EntityManager;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import com.example.habito_service.repositories.UsuarioRepository;
 import com.example.habito_service.security.TokenService;
 import com.github.fridujo.rabbitmq.mock.MockConnectionFactory;
@@ -21,6 +32,13 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -57,6 +75,53 @@ class HabitoServiceApplicationTests {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.message").value("Sessão inválida ou expirada."));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"America/Sao_Paulo, 2027-01-01T03:00:00Z", "UTC, 2027-01-01T00:00:00Z"})
+    @Transactional
+    void preservaHistoricoNaViradaDoMes(String fuso, Instant meiaNoite,
+            @Autowired UsuarioRepository contas, @Autowired HabitoRepository repo, @Autowired EntityManager em) {
+        var usuarios = mock(UsuarioService.class);
+        var produtor = mock(HabitoProducer.class);
+        var usuario = contas.save(new Usuario("Teste", "datas@example.test", null, "inativo"));
+        when(usuarios.buscarUsuarioLogado()).thenReturn(usuario);
+        var ontem = LocalDate.of(2026, 12, 31);
+        var hoje = ontem.plusDays(1);
+        var antes = Clock.fixed(meiaNoite.minusSeconds(1), ZoneId.of(fuso));
+        var cadastro = new HabitoService(repo, usuarios, produtor, antes);
+        var progresso = new HabitoConcluidoService(cadastro, repo, usuarios, antes);
+        var criado = cadastro.criarHabito(new HabitoRequest("Ler", TipoHabito.QUANTITATIVO, null, 10.0, "páginas"));
+        var id = criado.id();
+        assertThat(criado.criadoEm().toLocalDate()).isEqualTo(ontem);
+        assertThat(progresso.registrarHoje(id, 10.0).data()).isEqualTo(ontem);
+        assertThat(progresso.habitoStats(id).concluidasEsteMes()).isOne();
+        em.clear();
+
+        var depois = Clock.fixed(meiaNoite, ZoneId.of(fuso));
+        var habitos = new HabitoService(repo, usuarios, produtor, depois);
+        var diario = new HabitoConcluidoService(habitos, repo, usuarios, depois);
+        var pendente = habitos.consultarHabito(id);
+        assertThat(pendente.dataConsulta()).isEqualTo(hoje);
+        assertThat(pendente.concluido()).isFalse();
+        assertThat(pendente.progresso()).isZero();
+        assertThat(pendente.valorHoje()).isNull();
+        assertThat(diario.resumo().concluidosHoje()).isZero();
+        assertThat(diario.habitoStats(id).concluidasEsteMes()).isZero();
+        assertThat(diario.registrarHoje(id, 10.0).streakAtual()).isEqualTo(2);
+        var editado = habitos.atualizarHabito(id, new HabitoRequest("Ler", null, null, 20.0, "minutos"));
+        assertThat(editado.progresso()).isEqualTo(50);
+        em.clear();
+
+        var anterior = new ProgressHistoryDTO(ontem, 100, 10.0, TipoHabito.QUANTITATIVO, 10.0, "páginas");
+        assertThat(diario.getProgressHistory(id, ontem, hoje)).containsExactly(anterior,
+                new ProgressHistoryDTO(hoje, 50, 10.0, TipoHabito.QUANTITATIVO, 20.0, "minutos"));
+        assertThat(diario.habitoStats(id).historico()).containsExactly(ontem);
+        habitos.atualizarHabito(id, new HabitoRequest("Ler", TipoHabito.SIM_NAO, null, null, null));
+        assertThat(diario.getProgressHistory(id, ontem, hoje)).containsExactly(anterior,
+                new ProgressHistoryDTO(hoje, 100, null, TipoHabito.SIM_NAO, null, null));
+        diario.desfazerHoje(id);
+        assertThat(diario.getHistory(id, ontem, hoje)).containsExactly(ontem);
     }
 
     @Test

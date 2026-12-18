@@ -6,6 +6,8 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -35,9 +37,15 @@ public class HabitoConcluido {
     @Column(name = "valor")
     private Double valor;
 
-    public HabitoConcluido() {}
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TipoHabito tipo;
+    private Double metaValor;
+    private String unidade;
 
-    public HabitoConcluido(Habito habito, LocalDate date) {
+    protected HabitoConcluido() {}
+
+    HabitoConcluido(Habito habito, LocalDate date) {
         this.habito = habito;
         this.date = date;
     }
@@ -47,17 +55,25 @@ public class HabitoConcluido {
     public Double getValor() { return valor; }
     void setValor(Double valor) { this.valor = valor; }
 
+    public TipoHabito getTipo() { return tipo; }
+    public Double getMetaValor() { return metaValor; }
+    public String getUnidade() { return unidade; }
+
+    void copiarConfiguracao() {
+        tipo = habito.getTipo();
+        metaValor = habito.getMetaValor();
+        unidade = habito.getUnidade();
+    }
+
     public boolean atingiuMeta() {
-        return habito.getTipo() == TipoHabito.SIM_NAO
-                || (valor != null && habito.getMetaValor() != null && habito.getMetaValor() > 0
-                    && valor >= habito.getMetaValor());
+        return tipo == TipoHabito.SIM_NAO
+                || (valor != null && metaValor != null && metaValor > 0 && valor >= metaValor);
     }
 
     public int percentual() {
         if (atingiuMeta()) return 100;
-        Double meta = habito.getMetaValor();
-        if (valor == null || valor <= 0 || meta == null || meta <= 0) return 0;
+        if (valor == null || valor <= 0 || metaValor == null || metaValor <= 0) return 0;
         // 99,9% ainda é parcial, mesmo que o arredondamento resulte em 100.
-        return (int) Math.min(99, Math.round(valor / meta * 100));
+        return (int) Math.min(99, Math.round(valor / metaValor * 100));
     }
 }

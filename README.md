@@ -49,7 +49,7 @@ npm test
 npm test -- --local
 ```
 
-Cada execução cria um projeto Compose exclusivo com três usuários fictícios, banco e filas próprios. O teste cobre cadastro e login por e-mail ou telefone, edição do perfil em duas abas, exclusão, isolamento entre contas, falhas de rede, expiração simulada, logout, hábitos e histórico. Os [testes de registro diário](infra/tests/progress.mjs) conferem gravações concorrentes, correções, cliques repetidos e reversão da transação quando o MySQL rejeita uma atualização. A suíte também simula falhas na gravação das notificações, reentrega, envio à fila de erros e reprocessamento. Consulte os [contratos HTTP](Back-end/README.md) e o [comportamento do cliente](Front-end/README.md#autenticação). A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
+Cada execução cria um projeto Compose exclusivo com três usuários fictícios, banco e filas próprios. O teste cobre cadastro e login por e-mail ou telefone, edição do perfil em duas abas, exclusão, isolamento entre contas, falhas de rede, expiração simulada, logout, hábitos e histórico. Os [testes de registro diário](infra/tests/progress.mjs) conferem gravações concorrentes, correções, cliques repetidos e reversão da transação quando o MySQL rejeita uma atualização. O [teste de calendário](infra/tests/calendar.mjs) verifica a troca de meta, unidade e tipo entre datas, com o Chrome em UTC no perfil `default` e em `America/Sao_Paulo` no perfil `docker`. A suíte também simula falhas na gravação das notificações, reentrega, envio à fila de erros e reprocessamento. Consulte os [contratos HTTP](Back-end/README.md) e o [comportamento do cliente](Front-end/README.md#autenticação). A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
 
 `npm test` usa o perfil Spring `docker` e mede as consultas do dashboard e da rotina no build de produção. `npm test -- --local` repete os fluxos com o perfil padrão dos serviços, apontando para o mesmo tipo de infraestrutura descartável. Para usar o Edge, defina `BROWSER_CHANNEL=msedge`. Consulte os resultados de referência na [etapa 1B](PLAN.md).
 
@@ -64,7 +64,9 @@ Cada serviço usa Flyway na inicialização e o Hibernate valida o resultado com
 
 Use um banco exclusivo do MindFocus. A linha de base 0 permite que cada serviço aplique sua V1 mesmo quando o outro já criou tabelas. O Flyway verifica as migrações aplicadas e executa as pendentes. O Hibernate confere o mapeamento das entidades. A aplicação não verifica se existem tabelas de outros projetos nesse banco.
 
-Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V2__adicionar_meta_diaria.sql`. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
+A [V2 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V2__configuracao_diaria.sql) guarda tipo, meta e unidade em cada registro diário. Para registros já existentes, usa a configuração do hábito no momento da migração. As configurações anteriores não estavam armazenadas.
+
+Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V3__descricao.sql` em hábitos. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
 
 Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/tests/migrations.mjs) cria um MySQL descartável, inicia os dois serviços, verifica as tabelas e confere se os históricos permanecem iguais após o reinício. Execute separadamente de `npm test`, pois as suítes usam as mesmas portas. Para trocar as portas, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.
 

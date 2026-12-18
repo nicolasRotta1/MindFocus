@@ -2,41 +2,15 @@ package com.example.habito_service.dto;
 
 import java.time.LocalDate;
 
-public class ProgressHistoryDTO {
-    private LocalDate data;
-    private Integer progresso; // 0-100%
-    private Double valor; // valor registrado naquele dia (se aplicável)
+import com.example.habito_service.enums.TipoHabito;
+import com.example.habito_service.models.HabitoConcluido;
 
-    public ProgressHistoryDTO() {
-    }
-
-    public ProgressHistoryDTO(LocalDate data, Integer progresso, Double valor) {
-        this.data = data;
-        this.progresso = progresso;
-        this.valor = valor;
-    }
-
-    public LocalDate getData() {
-        return data;
-    }
-
-    public void setData(LocalDate data) {
-        this.data = data;
-    }
-
-    public Integer getProgresso() {
-        return progresso;
-    }
-
-    public void setProgresso(Integer progresso) {
-        this.progresso = progresso;
-    }
-
-    public Double getValor() {
-        return valor;
-    }
-
-    public void setValor(Double valor) {
-        this.valor = valor;
+public record ProgressHistoryDTO(LocalDate data, int progresso, Double valor, TipoHabito tipo,
+                                 Double metaValor, String unidade) {
+    public static ProgressHistoryDTO doDia(LocalDate dia, HabitoConcluido registro) {
+        if (registro == null) return new ProgressHistoryDTO(dia, 0, null, null, null, null);
+        Double valor = registro.getTipo() == TipoHabito.QUANTITATIVO ? registro.getValor() : null;
+        return new ProgressHistoryDTO(dia, registro.percentual(), valor, registro.getTipo(),
+                registro.getMetaValor(), registro.getUnidade());
     }
 }

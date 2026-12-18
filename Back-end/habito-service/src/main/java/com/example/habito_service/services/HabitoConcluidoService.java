@@ -1,6 +1,8 @@
 package com.example.habito_service.services;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -22,8 +24,11 @@ public class HabitoConcluidoService {
     private final HabitoService habitos;
     private final HabitoRepository repository;
     private final UsuarioService usuarios;
+    private final Clock clock;
 
-    public HabitoConcluidoService(HabitoService habitos, HabitoRepository repository, UsuarioService usuarios) {
+    public HabitoConcluidoService(HabitoService habitos, HabitoRepository repository,
+                                  UsuarioService usuarios, Clock clock) {
+        this.clock = clock;
         this.habitos = habitos;
         this.repository = repository;
         this.usuarios = usuarios;
@@ -35,8 +40,10 @@ public class HabitoConcluidoService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public RegistroDiario registrarHoje(UUID id, Double valor) {
         Habito habito = habitos.buscarParaAtualizar(id);
-        LocalDate hoje = LocalDate.now();
+        LocalDateTime agora = LocalDateTime.now(clock);
+        LocalDate hoje = agora.toLocalDate();
         var registro = habito.registrar(hoje, valor);
+        habito.setAtualizadoEm(agora);
         repository.flush();
         return new RegistroDiario(registro.getId(), hoje, registro.getValor(), registro.percentual(),
                 registro.atingiuMeta(), habito.sequencia(hoje),
@@ -45,11 +52,14 @@ public class HabitoConcluidoService {
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void desfazerHoje(UUID id) {
-        habitos.buscarParaAtualizar(id).desfazer(LocalDate.now());
+        Habito habito = habitos.buscarParaAtualizar(id);
+        LocalDateTime agora = LocalDateTime.now(clock);
+        habito.desfazer(agora.toLocalDate());
+        habito.setAtualizadoEm(agora);
     }
 
     public boolean concluidoHoje(UUID id) {
-        return habitos.buscarPorId(id).registroEm(LocalDate.now()).filter(HabitoConcluido::atingiuMeta).isPresent();
+        return habitos.buscarPorId(id).registroEm(LocalDate.now(clock)).filter(HabitoConcluido::atingiuMeta).isPresent();
     }
 
     public List<LocalDate> getHistory(UUID id, LocalDate inicio, LocalDate fim) {
@@ -59,7 +69,7 @@ public class HabitoConcluidoService {
 
     public HabitoStats habitoStats(UUID id) {
         Habito habito = habitos.buscarPorId(id);
-        LocalDate hoje = LocalDate.now();
+        LocalDate hoje = LocalDate.now(clock);
         LocalDate inicioMes = hoje.withDayOfMonth(1);
         var datas = habito.datasConcluidas().stream().filter(d -> !d.isAfter(hoje)).sorted().toList();
         long noMes = datas.stream().filter(d -> !d.isBefore(inicioMes)).count();
@@ -73,9 +83,7 @@ public class HabitoConcluidoService {
         for (var registro : habito.registros()) registros.put(registro.getDate(), registro);
         List<ProgressHistoryDTO> dias = new ArrayList<>();
         for (LocalDate dia = inicio; !dia.isAfter(fim); dia = dia.plusDays(1)) {
-            var registro = registros.get(dia);
-            dias.add(new ProgressHistoryDTO(dia, registro == null ? 0 : registro.percentual(),
-                    registro == null ? null : registro.getValor()));
+            dias.add(ProgressHistoryDTO.doDia(dia, registros.get(dia)));
         }
         return dias;
     }
@@ -86,7 +94,7 @@ public class HabitoConcluidoService {
     public Resumo resumo() {
         UUID usuarioId = usuarios.buscarUsuarioLogado().getId();
         var lista = repository.findByUsuarioId(usuarioId);
-        LocalDate hoje = LocalDate.now();
+        LocalDate hoje = LocalDate.now(clock);
         LocalDate segunda = hoje.minusDays(hoje.getDayOfWeek().getValue() - 1);
         long dia = 0;
         long semana = 0;

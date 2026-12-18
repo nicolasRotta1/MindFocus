@@ -1,9 +1,9 @@
 package com.example.habito_service.services;
 
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -31,10 +31,12 @@ public class HabitoService {
     private final HabitoRepository habitoRepository;
     private final UsuarioService usuarioService;
     private final HabitoProducer habitoProducer;
+    private final Clock clock;
 
     public HabitoService(HabitoRepository habitoRepository,
                          UsuarioService usuarioService,
-                         HabitoProducer habitoProducer) {
+                         HabitoProducer habitoProducer, Clock clock) {
+        this.clock = clock;
         this.habitoRepository = habitoRepository;
         this.usuarioService = usuarioService;
         this.habitoProducer = habitoProducer;
@@ -47,16 +49,19 @@ public class HabitoService {
         habito.setUsuario(usuario);
         aplicarConfiguracao(habito, dto);
 
+        LocalDateTime agora = LocalDateTime.now(clock);
+        habito.setCriadoEm(agora);
+        habito.setAtualizadoEm(agora);
         Habito salvo = habitoRepository.save(habito);
 
         // Criar evento
         HabitoEvent event = new HabitoEvent(salvo.getId(), salvo.getNome(), usuario.getEmail(), usuario.getId(),
-                "CRIADO", LocalDateTime.now());
+                "CRIADO", agora);
 
         habitoProducer.enviarHabitoCriado(event);
         habitoProducer.enviarNotificacao(event);
 
-        return HabitoResponse.fromEntity(salvo);
+        return HabitoResponse.fromEntity(salvo, agora.toLocalDate());
     }
 
     // Lista hábitos do usuário com filtros opcionais
@@ -80,12 +85,17 @@ public class HabitoService {
                 usuarioId
         );
 
+        LocalDate hoje = LocalDate.now(clock);
         return habitoRepository.findAll(spec)
                 .stream()
-                .map(HabitoResponse::fromEntity)
+                .map(h -> HabitoResponse.fromEntity(h, hoje))
                 .filter(h -> status == null || h.status() == status)
                 .filter(h -> concluido == null || h.concluido() == concluido)
                 .collect(Collectors.toList());
+    }
+
+    public HabitoResponse consultarHabito(UUID id) {
+        return HabitoResponse.fromEntity(buscarPorId(id), LocalDate.now(clock));
     }
 
     // Retorna hábito por ID (valida usuário dono)
@@ -126,13 +136,10 @@ public class HabitoService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public HabitoResponse atualizarHabito(UUID id, HabitoRequest dto) {
         Habito habito = buscarParaAtualizar(id);
-        TipoHabito tipoAnterior = habito.getTipo();
-        Double metaAnterior = habito.getMetaValor();
-
+        LocalDateTime agora = LocalDateTime.now(clock);
         aplicarConfiguracao(habito, dto);
-        if (tipoAnterior != habito.getTipo() || !Objects.equals(metaAnterior, habito.getMetaValor())) {
-            habito.recalcularProgresso(LocalDate.now());
-        }
+        habito.setAtualizadoEm(agora);
+        habito.recalcularProgresso(agora.toLocalDate());
         habitoRepository.flush();
 
         // Criar evento de atualização
@@ -142,12 +149,12 @@ public class HabitoService {
                 habito.getUsuario().getEmail(),
                 habito.getUsuario().getId(),
                 "ATUALIZADO",
-                LocalDateTime.now()
+                agora
         );
         habitoProducer.enviarHabitoCriado(event);
         habitoProducer.enviarNotificacao(event);
 
-        return HabitoResponse.fromEntity(habito);
+        return HabitoResponse.fromEntity(habito, agora.toLocalDate());
     }
 
     // Remove hábito do usuário
@@ -162,7 +169,7 @@ public class HabitoService {
                 habito.getUsuario().getEmail(),
                 habito.getUsuario().getId(),
                 "DELETADO",
-                LocalDateTime.now()
+                LocalDateTime.now(clock)
         );
         habitoProducer.enviarHabitoCriado(event); // ou criar "enviarHabitoDeletado"
         habitoProducer.enviarNotificacao(event);

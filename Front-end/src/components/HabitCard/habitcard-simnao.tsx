@@ -1,5 +1,6 @@
 import { CheckCircle, XCircle, Edit2, Trash2, History } from 'lucide-react';
 import './habitcard.css';
+import { formatCreationDate } from '../../calendar';
 import { useNavigate } from 'react-router-dom';
 import type { HabitResponse } from '../../Types';
 
@@ -31,14 +32,7 @@ export default function HabitCardSimNao(props: Props) {
     onDelete,
   } = props;
 
-  function formatDate(d?: string | null): string {
-    if (!d) return '-';
-    const date = new Date(d);
-    if (!isNaN(date.getTime())) return date.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
-    return '-';
-  }
-
-  const createdAtText = formatDate(criadoEm);
+  const createdAtText = formatCreationDate(criadoEm);
 
   return (
     <article className="mf-card">

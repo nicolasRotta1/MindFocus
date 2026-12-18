@@ -53,6 +53,10 @@ No cartão quantitativo, use **Registrar Progresso** e informe o total de hoje. 
 
 A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/README.md#registro-diário). Se a gravação falhar, o dashboard mostra o erro e tenta recarregar os dados salvos.
 
+# Histórico
+
+Em **Ver Histórico**, consulte o valor e a meta de cada dia. Em **Rotina**, consulte o percentual diário de hábitos concluídos. O período inicial termina em `dataConsulta`, fornecida pela API. A tela usa as datas de calendário da API mesmo quando o navegador está em outro fuso. Cada mês do período tem seu próprio calendário. O histórico individual começa, no mínimo, na data de criação do hábito.
+
 # Autenticação
 
 O login usa e-mail ou telefone. A sessão mantém o JWT em `localStorage`. As rotas privadas compartilham o perfil obtido na entrada e atualizam o nome após salvar. O formulário aceita um ou ambos os contatos. A troca de senha fica fora desse fluxo.
@@ -111,3 +115,5 @@ Front-end/
 | `/cadastro`    | registrar          | ❌           |
 | `/profile`     | edição e exclusão  | ✔            |
 | `/dashboard`   | visualização geral | ✔            |
+| `/rotina` | rotina por período | ✔ |
+| `/habits/:id/history` | histórico individual | ✔ |

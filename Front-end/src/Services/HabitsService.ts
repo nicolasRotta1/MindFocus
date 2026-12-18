@@ -5,6 +5,9 @@ export interface ProgressHistoryItem {
   data: string;
   progresso: number;
   valor?: number;
+  tipo?: HabitType;
+  metaValor?: number;
+  unidade?: string;
 }
 
 export interface HabitFilters {

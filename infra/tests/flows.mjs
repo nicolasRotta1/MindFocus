@@ -5,6 +5,7 @@ import { chromium } from 'playwright'
 import { queueStatus, withStack } from './stack.mjs'
 import { checkRecovery } from './recovery.mjs'
 import { checkDailyProgress, checkCorrection } from './progress.mjs'
+import { checkCalendar } from './calendar.mjs'
 import { measure } from './metrics.mjs'
 
 const habitPort = process.env.TEST_HABITO_PORT || 18080
@@ -103,12 +104,14 @@ async function checkHttp() {
   assert.deepEqual(habit, {
     id: habit.id, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
     progresso: 0, status: 'PENDENTE', streakAtual: 0,
-    criadoEm: habit.criadoEm, atualizadoEm: habit.atualizadoEm,
+    dataConsulta: habit.dataConsulta, criadoEm: habit.criadoEm, atualizadoEm: habit.atualizadoEm,
   })
   assert.ok(habit.id && habit.criadoEm && habit.atualizadoEm)
   const path = '/habitos/' + habit.id
   const { data, conclusaoId } = await api(path + '/concluir', token, {})
   assert.ok(conclusaoId)
+  assert.equal(habit.dataConsulta, data)
+  assert.equal(habit.criadoEm.split('T')[0], data)
   assert.equal((await api(path + '/concluir', token, {})).conclusaoId, conclusaoId)
   assert.ok((await api(path + '/concluido-hoje', token)).concluidoHoje)
   const history = await api(path + '/historico?de=' + data + '&ate=' + data, token)
@@ -226,7 +229,9 @@ async function checkHabitEdit(page, frontend, database) {
     assert.deepEqual(saved, { ...habit, ...config, progresso, status, concluido,
       valorHoje: valor, streakAtual: Number(concluido), atualizadoEm: saved.atualizadoEm })
     const history = await api(path + '/historico-progresso?de=' + dataConsulta + '&ate=' + dataConsulta, token)
-    assert.deepEqual(history.historico, [{ data: dataConsulta, valor, progresso }])
+    assert.deepEqual(history.historico, [{
+      data: dataConsulta, valor, progresso, tipo: config.tipo, metaValor: config.metaValor, unidade: config.unidade,
+    }])
     assert.deepEqual(await readRows(), before)
   }
   await api(path, token, { nome: 'Ler', metaValor: 0 }, 'PUT', 400)
@@ -446,7 +451,9 @@ await withStack(async (frontend, database) => {
   await checkNotification(token)
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
   try {
-    const context = await browser.newContext()
+    const context = await browser.newContext({
+      timezoneId: process.argv.includes('--local') ? 'UTC' : 'America/Sao_Paulo',
+    })
     const page = await context.newPage()
     page.setDefaultTimeout(60000)
     page.on('response', response => {
@@ -454,6 +461,7 @@ await withStack(async (frontend, database) => {
     })
     await checkBrowser(page, frontend)
     await checkHabitEdit(page, frontend, database)
+    await checkCalendar(page, frontend, database, api, await login(email))
     if (!process.argv.includes('--local')) await benchmark(page, frontend, database)
     await checkSession(page, frontend)
     await checkDeletion(page, frontend, database, token)

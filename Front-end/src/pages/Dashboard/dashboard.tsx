@@ -1,4 +1,5 @@
 import './dashboard.css';
+import { addDays, calendarDate } from '../../calendar';
 import {
   getHabits,
   concludeHabit,
@@ -50,22 +51,15 @@ export default function Dashboard() {
 
       // Preencher dados semanais (weeklyStats e completedDays) usando o endpoint de histórico
       try {
-        const today = new Date();
-        const end = today.toISOString().split('T')[0];
-        const start = new Date();
-        start.setDate(today.getDate() - 6); // últimos 7 dias (inclui hoje)
-        const de = start.toISOString().split('T')[0];
-
-        const hist = await getDashboardHistory(de, end);
+        const end = dash.dataConsulta;
+        const hist = await getDashboardHistory(addDays(end, -6), end);
 
         // Inicializa arrays [Seg,Ter,Qua,Qui,Sex,Sáb,Dom]
         const weeklyStatsArr = [0, 0, 0, 0, 0, 0, 0];
         const completedDaysArr = [false, false, false, false, false, false, false];
 
         (hist || []).forEach(item => {
-          const d = new Date(item.data);
-          const jsDay = d.getDay(); // 0 = Sun, 1 = Mon, ... 6 = Sat
-          const idx = jsDay === 0 ? 6 : jsDay - 1; // map Mon->0 ... Sun->6
+          const idx = (calendarDate(item.data).getUTCDay() + 6) % 7;
           weeklyStatsArr[idx] = item.progresso ?? 0;
           completedDaysArr[idx] = (item.progresso ?? 0) > 0;
         });

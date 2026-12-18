@@ -12,10 +12,10 @@ import com.example.habito_service.models.HabitoConcluido;
 
 public record HabitoResponse(UUID id, String nome, boolean concluido, int progresso, StatusHabito status,
                              TipoHabito tipo, FrequenciaHabito frequencia, Double metaValor, String unidade,
-                             Double valorHoje, int streakAtual, LocalDateTime criadoEm, LocalDateTime atualizadoEm) {
+                             Double valorHoje, int streakAtual, LocalDate dataConsulta,
+                             LocalDateTime criadoEm, LocalDateTime atualizadoEm) {
 
-    public static HabitoResponse fromEntity(Habito habito) {
-        LocalDate hoje = LocalDate.now();
+    public static HabitoResponse fromEntity(Habito habito, LocalDate hoje) {
         var registro = habito.registroEm(hoje);
         boolean concluido = registro.filter(HabitoConcluido::atingiuMeta).isPresent();
         Double valor = habito.getTipo() == TipoHabito.QUANTITATIVO
@@ -24,6 +24,6 @@ public record HabitoResponse(UUID id, String nome, boolean concluido, int progre
                 registro.map(HabitoConcluido::percentual).orElse(0),
                 concluido ? StatusHabito.CONCLUIDO : StatusHabito.PENDENTE,
                 habito.getTipo(), habito.getFrequencia(), habito.getMetaValor(), habito.getUnidade(),
-                valor, habito.sequencia(hoje), habito.getCriadoEm(), habito.getAtualizadoEm());
+                valor, habito.sequencia(hoje), hoje, habito.getCriadoEm(), habito.getAtualizadoEm());
     }
 }

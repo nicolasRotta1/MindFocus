@@ -2,15 +2,15 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Próxima entrega — 3B.3.** Definir o dia de referência e preservar o significado dos registros anteriores quando a configuração do hábito mudar. Depois, reduzir as consultas SQL restantes e finalizar a demonstração.
+**Próxima entrega — 4.** Reduzir as consultas SQL do dashboard e do histórico. Repetir as medições com 1 e 50 hábitos e verificar a troca rápida de períodos.
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
 | 1A e 1B | Concluídas | Testes locais repetíveis e medições de referência |
 | 2 | Concluída | Sessão e perfil coerentes entre API e interface |
 | 3A | Concluída | Flyway cria as tabelas e permite reiniciar com o mesmo banco |
-| 3B | Em andamento | Edição e registro diário concluídos. Faltam histórico e datas |
-| 4 | Parcial | Dashboard sem GETs por cartão. Falta reduzir consultas SQL e revisar o histórico individual |
+| 3B | Concluída | Edição, registro diário e histórico usam o dia de referência do serviço |
+| 4 | Parcial | Dashboard sem GETs por cartão. Falta reduzir consultas SQL e testar a troca rápida de períodos |
 | 5 | Parcial | Notificações internas com fluxo simples de demonstrar |
 | 6 | Planejada | Interface revisada e roteiro de apresentação reproduzível |
 
@@ -57,7 +57,7 @@ Com 50 hábitos, 100 chamadas a `/stats` e 50 a `/concluido-hoje` explicavam 150
 
 - [x] Manter [V1 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) e [V1 de notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql). Cada serviço usa seu histórico no MySQL. A linha de base 0 permite aplicar a V1 quando o outro serviço já criou tabelas.
 - [x] Usar o Flyway do Spring Boot e `ddl-auto=validate` no MySQL. Remover a comparação manual de metadados, os contratos paralelos e o bloqueio compartilhado da antiga 3A.1.
-- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as quatro tabelas de domínio, a V1 de cada serviço e a estabilidade dos históricos.
+- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as quatro tabelas de domínio, a V1 de cada serviço, a V2 de hábitos e a estabilidade dos históricos.
 
 Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável. Usar um banco exclusivo do projeto. Se a base fictícia ficar incompatível, [recriar a demonstração](README.md#recriar-a-demonstração-do-zero). Não há exigência de recuperar dados antigos, reconstruir metas passadas ou testar o retorno a binários anteriores.
 
@@ -66,7 +66,7 @@ Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável.
 #### 3B.1. Preservar o dia ao editar
 
 - [x] Separar os campos editáveis do estado diário no [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) e na [API](Back-end/README.md#hábitos). Para renomear, basta enviar o nome no PUT. A criação usa os padrões da entidade. A edição preserva os campos omitidos e ignora tentativas de definir progresso, conclusão ou status.
-- [x] Salvar meta e unidade. A meta quantitativa deve ser positiva. Ao mudar a meta ou o tipo, recalcular o dia com o registro existente. Ao trocar para `SIM_NAO`, remover meta e unidade. O histórico ainda interpreta registros passados com a configuração atual até a 3B.3.
+- [x] Salvar meta e unidade. A meta quantitativa deve ser positiva. Ao mudar a meta ou o tipo, recalcular o dia com o registro existente. Ao trocar para `SIM_NAO`, remover meta e unidade. A 3B.3 preserva a configuração de cada data anterior.
 - [x] Verificar nos [testes integrados](infra/tests/flows.mjs) que renomear e recarregar mantém 4 de 10 (40%) e depois 10 de 10 (100%) no cartão, na API e no histórico. Confirmar no MySQL um único registro com o mesmo ID e valor antes e depois de cada edição.
 
 #### 3B.2. Unificar o registro diário
@@ -87,9 +87,12 @@ Os [testes da API, do MySQL e do Chrome](infra/tests/progress.mjs) cobrem a tabe
 
 #### 3B.3. Histórico e datas
 
-- [ ] Definir o dia de referência com `Clock` no backend. Tratar `YYYY-MM-DD` como data de calendário no navegador. Conferir a virada do dia e do mês em `America/Sao_Paulo` e UTC.
-- [ ] Começar o novo dia com progresso pendente e preservar o dia anterior. Para mudanças de meta, a proposta é guardar meta, unidade e tipo nos novos registros para manter o significado do histórico. Usar dados novos para demonstrar a regra.
-- [ ] Confirmar o comportamento semanal e mensal antes de alterar os cálculos dessas frequências. Até lá, manter o comportamento atual e demonstrar primeiro o fluxo diário.
+- [x] Usar um [Clock](Back-end/habito-service/src/main/java/com/example/habito_service/HabitoServiceApplication.java) no serviço de hábitos. O fuso padrão é `America/Sao_Paulo`. Consultas, criação, edição, registro e desfazer usam esse relógio. As respostas de hábitos incluem `dataConsulta` e horários locais em ISO 8601.
+- [x] Guardar tipo, meta e unidade em cada registro com a [V2 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V2__configuracao_diaria.sql). Ao editar, atualizar apenas o registro de hoje, se existir. O histórico, as sequências e os totais usam a configuração de cada dia. Para os dados fictícios anteriores à V2, copiar a configuração disponível na migração.
+- [x] Usar a data da API no dashboard, na rotina e no histórico individual. Tratar [datas de calendário](Front-end/src/calendar.ts) sem deslocamento pelo fuso do navegador. Exibir todos os meses com dados no intervalo, respeitar a criação do hábito e mostrar valor, meta e unidade do dia.
+- [x] Conferir a virada do dia e do mês em São Paulo e UTC. Os [testes Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) passam de 23h59min59s para meia-noite com relógios fixos. O dia seguinte começa pendente e a edição da meta recalcula apenas o dia atual. O [teste integrado](infra/tests/calendar.mjs) usa dados novos e desloca as datas no banco temporário para conferir o histórico após a troca para `SIM_NAO`.
+
+**Limite de escopo** — manter os cálculos de `SEMANAL` e `MENSAL` como estão. Confirmar como as metas devem se acumular e quando reiniciar antes de alterar essas frequências. A demonstração cobre o fluxo diário.
 
 ## 4. Dashboard e histórico
 
@@ -104,7 +107,8 @@ Medição após a 3B.2 em 15/12/2026, com os mesmos cenários de 1B no perfil Do
 
 - [x] Retornar valor, percentual, conclusão e sequência com a lista de hábitos. O [dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) e o [cabeçalho](Front-end/src/components/HeaderDashboard/headerdashboard.tsx) usam a mesma sequência global, independente dos filtros. As duas rotas de resumo compartilham a implementação. Os testes verificam que a página não pede estatísticas nem conclusão por cartão.
 - [ ] Substituir o carregamento de `Habito.concluidoList` por consultas por usuário e período. Hoje a listagem, o resumo e o histórico do dashboard ainda carregam todos os registros de cada hábito. Preservar os testes de concorrência, correção e exclusão ao mudar esse acesso.
-- [ ] Consolidar os efeitos de [histórico individual](Front-end/src/pages/HabitHistory/habithistory.tsx), ignorar respostas antigas e validar intervalos invertidos.
+- [x] Na 3B.3, separar a consulta da data de referência da busca por período no [histórico individual](Front-end/src/pages/HabitHistory/habithistory.tsx). Ignorar respostas antigas e sinalizar intervalos invertidos na interface.
+- [ ] Simular respostas fora de ordem no Chrome e conferir a última seleção. Verificar também a validação de intervalos na API e o custo da abertura da rotina, que consulta o resumo para obter `dataConsulta`.
 
 **Aceite** — repetir a medição de 1B. Manter o número de GETs constante e mostrar que as consultas SQL deixam de crescer por hábito ou por dia. Conferir totais, filtros e a última seleção ao trocar de período rapidamente.
 
@@ -126,6 +130,8 @@ Medição após a 3B.2 em 15/12/2026, com os mesmos cenários de 1B no perfil Do
 - [ ] Ensaiar a apresentação com uma base nova. Subir pelo Compose, cadastrar uma conta, criar um hábito diário, registrar progresso parcial, editar, concluir, consultar o histórico, ler a notificação e sair. Recarregar uma rota privada pelo Nginx durante o ensaio.
 
 ## Verificação e entrega
+
+**Validação local da 3B.3 em 18/12/2026** — passaram os 11 testes Java, incluindo dois com Testcontainers, lint, build, o teste de criação e reinício com Flyway e os fluxos HTTP e Chrome nos perfis `default` e `docker`. Nos dois fusos, o histórico exibiu 4/10 páginas (40%) na terça-feira, 31/12/2024, e 20/20 minutos (100%) na quarta-feira, 01/01/2025, mesmo depois de trocar o hábito para sim ou não. A interface também rejeitou o intervalo invertido. O teste de falha de gravação da 3B.2 continuou revertendo a transação. Em outro MySQL descartável, a aplicação do SQL da V2 sobre a V1 populada preservou o valor 4 e copiou a meta 10 e a unidade do hábito quantitativo. O registro de sim ou não ficou sem meta nem unidade.
 
 **Validação local da 3B.2 em 15/12/2026** — passaram os nove testes Java, incluindo dois com Testcontainers, o teste de reinício com Flyway, o lint, o build e os fluxos HTTP e Chrome nos perfis `default` e `docker`. A falha de gravação simulada produziu o HTTP 500 esperado. A recarga confirmou o último valor salvo, e as verificações de edição, isolamento entre contas e notificações continuaram passando.
 

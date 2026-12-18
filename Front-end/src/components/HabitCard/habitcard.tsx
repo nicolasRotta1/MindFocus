@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import './habitcard.css';
+import { formatCreationDate } from '../../calendar';
 import type { HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
 
 interface Props extends HabitResponse {
@@ -15,27 +16,6 @@ interface Props extends HabitResponse {
   onUnconclude?: (id: number | string) => Promise<void>;
   onEdit?: (habit: HabitResponse) => void;
   onDelete?: (id: number | string) => Promise<void>;
-}
-
-function formatDate(d?: string | null): string {
-  if (!d) return '-';
-
-  // Tenta converter string para data local
-  let date = new Date(d);
-  if (!isNaN(date.getTime())) {
-    return date.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
-  }
-
-  date = new Date(d + 'Z');
-  if (!isNaN(date.getTime())) {
-    return date.toLocaleDateString('pt-BR', { timeZone: 'UTC' });
-  }
-
-  if (d.length >= 10) {
-    return d.substring(0, 10).split('-').reverse().join('/');
-  }
-
-  return '-';
 }
 
 const typeMap: Record<
@@ -78,7 +58,7 @@ export default function HabitCard(props: Props) {
 
   const { className: typeClass, Icon } = typeMap[tipo];
 
-  const createdAtText = formatDate(criadoEm);
+  const createdAtText = formatCreationDate(criadoEm);
 
   return (
     <article className="mf-card">
