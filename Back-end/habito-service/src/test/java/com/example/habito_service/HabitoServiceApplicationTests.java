@@ -49,7 +49,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @AutoConfigureMockMvc(print = MockMvcPrint.NONE)
 @SpringBootTest(properties = {
-        "jwt.secret=${random.uuid}",
+        "jwt.secret=${random.value}",
         "jwt.expiration-hours=-48",
         "spring.flyway.enabled=false",
         "spring.jpa.hibernate.ddl-auto=create-drop",

@@ -18,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
 @SpringBootTest(properties = {
+        "jwt.secret=${random.value}",
         "spring.rabbitmq.ssl.enabled=false",
         "spring.rabbitmq.virtual-host=/"
 })

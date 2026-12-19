@@ -1,20 +1,28 @@
+name: mindfocus-local
+
+x-service-env: &service-env
+  SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:mysql://mysql:3306/mindfocus?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
+  SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-mindfocus_user}
+  SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?Execute node infra/init-env.mjs}
+  SPRING_RABBITMQ_HOST: rabbitmq
+  SPRING_RABBITMQ_PORT: 5672
+  SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-mindfocus}
+  SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Execute node infra/init-env.mjs}
+  JWT_SECRET: ${JWT_SECRET:?Execute node infra/init-env.mjs}
+  JWT_ISSUER: ${JWT_ISSUER:-mindfocus-backend}
+
 services:
   # ============================================
   # Database - MySQL
   # ============================================
   mysql:
     image: mysql:8.0
-    container_name: mindfocus-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-admin}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Execute node infra/init-env.mjs}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-mindfocus}
       MYSQL_USER: ${MYSQL_USER:-mindfocus_user}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-mindfocus_pass}
-    # Porta comentada - MySQL local pode estar usando 3306
-    # Descomente se quiser expor a porta
-    # ports:
-    #   - "3306:3306"
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Execute node infra/init-env.mjs}
     volumes:
       - mysql_data:/var/lib/mysql
       - ./mysql/init:/docker-entrypoint-initdb.d
@@ -32,14 +40,13 @@ services:
   # ============================================
   rabbitmq:
     image: rabbitmq:3-management-alpine
-    container_name: mindfocus-rabbitmq
     restart: unless-stopped
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-guest}
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-mindfocus}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Execute node infra/init-env.mjs}
     ports:
-      - "5672:5672"   # AMQP port
-      - "15672:15672" # Management UI
+      - "127.0.0.1:${AMQP_PORT:-5673}:5672"   # AMQP port
+      - "127.0.0.1:15672:15672" # Management UI
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     networks:
@@ -58,21 +65,12 @@ services:
     build:
       context: ../Back-end/habito-service
       dockerfile: Dockerfile
-    container_name: mindfocus-habito-service
     restart: unless-stopped
     environment:
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:mysql://mysql:3306/mindfocus?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-root}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-admin}
-      SPRING_RABBITMQ_HOST: ${SPRING_RABBITMQ_HOST:-rabbitmq}
-      SPRING_RABBITMQ_PORT: ${SPRING_RABBITMQ_PORT:-5672}
-      SPRING_RABBITMQ_USERNAME: ${SPRING_RABBITMQ_USERNAME:-guest}
-      SPRING_RABBITMQ_PASSWORD: ${SPRING_RABBITMQ_PASSWORD:-guest}
-      JWT_SECRET: ${JWT_SECRET:-nicolocoloco}
-      JWT_ISSUER: ${JWT_ISSUER:-mindfocus-backend}
+      <<: *service-env
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-24}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       mysql:
         condition: service_healthy
@@ -82,7 +80,7 @@ services:
       - mindfocus-network
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/actuator/health"]
-      interval: 30s
+      interval: 10s
       timeout: 10s
       retries: 10
       start_period: 120s
@@ -94,22 +92,10 @@ services:
     build:
       context: ../Back-end/notification-service
       dockerfile: Dockerfile
-    container_name: mindfocus-notification-service
     restart: unless-stopped
-    environment:
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:mysql://mysql:3306/mindfocus?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-root}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-admin}
-      SPRING_RABBITMQ_HOST: ${SPRING_RABBITMQ_HOST:-rabbitmq}
-      SPRING_RABBITMQ_PORT: ${SPRING_RABBITMQ_PORT:-5672}
-      SPRING_RABBITMQ_USERNAME: ${SPRING_RABBITMQ_USERNAME:-guest}
-      SPRING_RABBITMQ_PASSWORD: ${SPRING_RABBITMQ_PASSWORD:-guest}
-      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:-}
-      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-}
-      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
-      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
+    environment: *service-env
     ports:
-      - "8090:8090"
+      - "127.0.0.1:8090:8090"
     depends_on:
       mysql:
         condition: service_healthy
@@ -120,10 +106,10 @@ services:
     networks:
       - mindfocus-network
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8090/actuator/health"]
-      interval: 30s
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/actuator/health"]
+      interval: 10s
       timeout: 10s
-      retries: 3
+      retries: 10
       start_period: 60s
 
   # ============================================
@@ -133,15 +119,14 @@ services:
     build:
       context: ../Front-end
       dockerfile: Dockerfile
-    container_name: mindfocus-frontend
     restart: unless-stopped
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     networks:
       - mindfocus-network
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/health"]
-      interval: 30s
+      interval: 10s
       timeout: 5s
       retries: 3
 
@@ -160,4 +145,3 @@ volumes:
     driver: local
   rabbitmq_data:
     driver: local
-
