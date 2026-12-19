@@ -1,20 +1,28 @@
-# MindFocus - Sistema de Gerenciamento de Hábitos
+# MindFocus
 
-## Integrantes do Grupo
-- Nicolas Rotta (Front-end, Back-end, Mensageria e Docker)
+Projeto acadêmico de Nicolas Rotta para acompanhar hábitos. A interface em React e TypeScript usa duas APIs em Spring Boot. O MySQL guarda contas, hábitos, progresso e avisos. O RabbitMQ entrega ao serviço de notificações os eventos de criação, edição e exclusão.
 
-## Descrição do Sistema
-O MindFocus permite criar e acompanhar hábitos, registrar progresso diário, consultar sequências e receber notificações internas sobre alterações nos hábitos.
+## Início rápido
 
-**Público Alvo**: Pessoas interessadas em desenvolvimento pessoal, produtividade e bem-estar, como profissionais ocupados, estudantes ou qualquer um buscando hábitos saudáveis (ex: exercícios, leitura, hidratação).
+Use Docker Compose com contêineres Linux e Node.js 22.12 ou mais recente. O Vite também aceita Node 20 a partir de 20.19. O Compose compila o Java dentro dos contêineres. Execute na raiz do repositório.
 
-## Tecnologias Usadas
-- **Back-end**: Spring Boot (Java 17), Spring security para segurança, validation para validações, JPA/Hibernate para persistência, RabbitMQ para mensageria assíncrona.
-- **Front-end**: React TS (com Vite para build), Axios para chamadas API.
-- **Banco de Dados**: MySQL.
-- **Mensageria**: RabbitMQ para eventos (produzidos pelo habito-service e consumidos pelo notification-service).
-- **Containerização**: Docker e Docker Compose para deploy e ambiente de desenvolvimento.
-- **Outros**: JWT para autenticação, Spring Mail para emails, SLF4J para logs.
+```sh
+node infra/init-env.mjs
+docker compose -f infra/docker-compose.yml config --quiet
+docker compose -f infra/docker-compose.yml up -d --build --wait
+```
+
+Abra o [MindFocus](http://localhost:5173). O primeiro comando gera as senhas e a chave JWT em `infra/.env` sem sobrescrever um arquivo existente. Se tiver um arquivo antigo, confira os quatro campos do [modelo](infra/.env.example). Guarde o arquivo junto do ambiente local. Consulte as [portas e os volumes](#execução-com-docker-compose) e os [cuidados com as credenciais](infra/README.md).
+
+## Roteiro de apresentação
+
+1. Na página inicial, experimente os botões de leitura. Clique em **Começar agora**, cadastre uma conta fictícia e entre.
+2. Em **Hoje**, escolha **Adicionar hábito**. Dê o nome “Ler”, selecione **Quantitativo**, defina a meta de 10 páginas e mantenha a frequência diária.
+3. Em **Registrar progresso**, informe 4. O hábito mostra 40% e ainda está pendente. Edite o nome para “Ler antes de dormir” e confira que o valor foi preservado.
+4. Em **Corrigir progresso**, informe o total 10. Confira a conclusão, teste os filtros e abra o histórico pelo ícone de relógio. Recarregue a página e confira 10/10. Visite **Rotina**.
+5. Volte a **Hoje**, abra o sino, marque um dos dois avisos como lido e confira o contador. Abra **Perfil**, saia da conta e tente abrir [Rotina](http://localhost:5173/rotina) novamente. O login deve aparecer.
+
+Para repetir o [ensaio automatizado](infra/tests/demo.mjs) em 1.280 e 390 px, use Chrome e Docker. Na pasta `infra`, rode `npm ci` e `npm run test:demo`. O ensaio cria um Compose temporário com banco vazio e remove seus recursos ao terminar. Execute separadamente dos [outros testes integrados](#fluxos-completos-e-medições-com-docker).
 
 ## Executar as verificações
 
@@ -41,7 +49,7 @@ Os testes opcionais `*IT` verificam a integração com MySQL e RabbitMQ via Test
 
 ### Fluxos completos e medições com Docker
 
-Use Docker Compose com contêineres Linux, Node 20.19+ e Chrome. Na pasta `infra`, execute os comandos abaixo em sequência. Reserve as portas locais 18080 e 18090 para as APIs de teste.
+Use Docker Compose com contêineres Linux, Node 20.19 na série 20 ou 22.12+ e Chrome. Na pasta `infra`, execute os comandos abaixo em sequência. Reserve as portas locais 18080 e 18090 para as APIs de teste.
 
 ```sh
 npm ci
@@ -72,7 +80,7 @@ Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/t
 
 #### Recriar a demonstração do zero
 
-Os dados acadêmicos são fictícios. Se quiser recomeçar ou se o banco local ficar incompatível após mudanças no esquema, execute na raiz do repositório. **O primeiro comando remove os volumes de MySQL e RabbitMQ deste Compose, inclusive contas, hábitos e mensagens.** Para apenas parar a aplicação, omita `--volumes`.
+Os dados acadêmicos são fictícios. Se quiser recomeçar ou se o banco local ficar incompatível após mudanças no esquema, execute na raiz do repositório após o [início rápido](#início-rápido). **O primeiro comando remove os volumes de MySQL e RabbitMQ deste Compose, inclusive contas, hábitos e mensagens.** Para apenas parar a aplicação, omita `--volumes`.
 
 ```sh
 docker compose -f infra/docker-compose.yml down --volumes
@@ -83,7 +91,7 @@ O Flyway recria as tabelas na inicialização. Cadastre uma nova conta para usar
 
 ### Frontend
 
-Use Node 20.19+ e npm na pasta `Front-end`.
+Use Node 20.19 na série 20 ou 22.12+ e npm na pasta `Front-end`.
 
 ```sh
 npm ci
@@ -91,7 +99,7 @@ npm run lint
 npm run build
 ```
 
-O [registro do ESLint](Front-end/eslint-suppressions.json) limita as ocorrências existentes por arquivo e regra. Novos avisos, contagens maiores ou permissões que sobraram após uma correção fazem o lint falhar. Depois de corrigir uma ocorrência, execute `npm run lint -- --prune-suppressions`, confira a redução no diff e inclua o registro atualizado no commit. Execute `npm run lint` novamente.
+O lint exige zero avisos. O build executa o TypeScript antes de gerar os arquivos de produção em `dist`.
 
 ### Integração contínua
 
@@ -99,19 +107,12 @@ Enquanto a validação remota está em pausa, usamos testes locais e `[skip ci]`
 
 ## Execução com Docker Compose
 
-O [Compose de desenvolvimento](infra/docker-compose.yml) utiliza volumes persistentes. Confira a configuração local e leia as [orientações de migração](#migrações-mysql) antes de iniciá-lo. Se alterar `MYSQL_DATABASE`, ajuste também o banco em `SPRING_DATASOURCE_URL`. Os dois serviços usam a mesma URL, cujo padrão aponta para `mindfocus`.
-
-Na raiz do repositório, valide o arquivo e inicie a aplicação.
-
-```sh
-docker compose -f infra/docker-compose.yml config --quiet
-docker compose -f infra/docker-compose.yml up -d --build
-```
+O [Compose de desenvolvimento](infra/docker-compose.yml) usa o projeto `mindfocus-local` e volumes persistentes próprios. Siga o [início rápido](#início-rápido). Versões anteriores com o nome `infra` têm volumes separados. Pare a pilha antiga se ela ainda ocupar as portas. Ao trocar `MYSQL_DATABASE`, ajuste também `SPRING_DATASOURCE_URL`. O padrão é `mindfocus`.
 
 | Serviço | Porta no contêiner | Acesso local padrão |
 | --- | --- | --- |
 | MySQL 8.0 | 3306 | Apenas na rede do Compose |
-| RabbitMQ | 5672 e 15672 | AMQP em 5672 e [painel](http://localhost:15672) |
+| RabbitMQ | 5672 e 15672 | AMQP em 5673 no host e [painel](http://localhost:15672) |
 | Hábitos | 8080 | [API de hábitos](http://localhost:8080) |
 | Notificações | 8090 | [API de notificações](http://localhost:8090) |
 | Frontend | 80 | [Aplicação](http://localhost:5173) |
@@ -120,11 +121,11 @@ Para parar a pilha preservando os volumes, execute `docker compose -f infra/dock
 
 ## Desenvolvimento fora dos contêineres
 
-Use JDK 17 ou 21, MySQL 8.0 e RabbitMQ. Crie o banco de desenvolvimento e configure as conexões **antes** de iniciar os serviços. Confira `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` e as variáveis `SPRING_RABBITMQ_*` de cada serviço. Mantenha valores pessoais fora do Git.
+Use JDK 17 ou 21, MySQL 8.0 e RabbitMQ. Crie o banco de desenvolvimento e configure as conexões **antes** de iniciar os serviços. Confira `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` e as [variáveis do broker e do JWT](Back-end/README.md#configuração-local) nos dois processos. Mantenha valores pessoais fora do Git.
 
 Em terminais separados, entre em `Back-end/habito-service` e `Back-end/notification-service`. Em cada pasta, execute `.\mvnw.cmd spring-boot:run` no Windows ou `./mvnw spring-boot:run` no Linux.
 
-Em `Front-end`, use Node 20.19+ e execute `npm ci` e `npm run dev`. Consulte a [configuração das duas APIs no Vite](Front-end/README.md#configuração-de-ambiente).
+Em `Front-end`, use Node 20.19 na série 20 ou 22.12+ e execute `npm ci` e `npm run dev`. Consulte a [configuração das duas APIs no Vite](Front-end/README.md#configuração-de-ambiente).
 
 ## Mensageria
 

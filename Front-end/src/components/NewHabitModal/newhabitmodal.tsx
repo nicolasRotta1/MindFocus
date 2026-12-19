@@ -1,183 +1,100 @@
-import React, { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
 import './newhabitmodal.css';
 import { createHabit, updateHabit } from '../../Services/HabitsService';
 import { errorMessage } from '../../config/api';
-import type { HabitRequest, HabitResponse, HabitType, HabitFrequency } from '../../Types';
+import { frequencies, type HabitResponse, type HabitFrequency, type HabitType } from '../../Services/habits';
 
 interface Props {
-  isOpen: boolean;
+  editing: HabitResponse | null;
   onClose: () => void;
-  onSaved?: (habit: HabitResponse) => void;
-  editing?: HabitResponse | null;
+  onSaved: () => void;
 }
 
-export default function NewHabitModal({ isOpen, onClose, onSaved, editing = null }: Props) {
-  const [nome, setNome] = useState('');
-  const [tipo, setTipo] = useState<HabitType>('SIM_NAO');
-  const [frequencia, setFrequencia] = useState<HabitFrequency>('DIARIO');
-  const [metaValor, setMetaValor] = useState<number | string>('');
-  const [unidade, setUnidade] = useState('');
+export default function NewHabitModal({ onClose, onSaved, editing }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [tipo, setTipo] = useState<HabitType>(editing?.tipo ?? 'SIM_NAO');
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  useEffect(() => {
-    if (editing) {
-      setNome(editing.nome ?? '');
-      setTipo(editing.tipo);
-      setFrequencia(editing.frequencia);
-      setMetaValor(editing.metaValor ?? '');
-      setUnidade(editing.unidade ?? '');
-    } else {
-      setNome('');
-      setTipo('SIM_NAO');
-      setFrequencia('DIARIO');
-      setMetaValor('');
-      setUnidade('');
-    }
-  }, [editing, isOpen]);
+  useLayoutEffect(() => {
+    const modal = dialog.current!;
+    modal.showModal();
+    modal.querySelector('input')?.focus();
+    return () => modal.close();
+  }, []);
 
-  if (!isOpen) return null;
-
-  const submit = async (ev: React.FormEvent) => {
+  const submit = async (ev: FormEvent<HTMLFormElement>) => {
     ev.preventDefault();
     if (saving) return;
-    setSaving(true);
-
-    const payload: HabitRequest = {
-      nome,
+    const data = new FormData(ev.currentTarget);
+    const payload = {
+      nome: String(data.get('nome')).trim(),
       tipo,
-      frequencia,
+      frequencia: data.get('frequencia') as HabitFrequency,
       ...(tipo === 'QUANTITATIVO' && {
-        metaValor: Number(metaValor),
-        unidade: unidade.trim(),
+        metaValor: Number(data.get('metaValor')),
+        unidade: String(data.get('unidade')).trim(),
       }),
     };
-
+    if (!payload.nome) {
+      setError('Informe o nome do hábito.');
+      return;
+    }
+    setSaving(true);
+    setError('');
     try {
-      let result: HabitResponse;
-
-      if (editing?.id != null) {
-        result = await updateHabit(editing.id, payload);
-      } else {
-        result = await createHabit(payload);
-      }
-
-      onSaved?.(result);
-      onClose();
+      if (editing) await updateHabit(editing.id, payload);
+      else await createHabit(payload);
+      onSaved();
     } catch (err) {
-      alert(errorMessage(err, 'Erro ao salvar hábito.'));
-    } finally {
+      setError(errorMessage(err, 'Erro ao salvar hábito.'));
       setSaving(false);
     }
   };
 
   return (
-    <div className="mf-modal-backdrop" role="dialog" aria-modal="true" aria-label={editing ? 'Editar hábito' : 'Criar hábito'}>
-      <div className="mf-modal">
-        <div className="mf-modal-header">
-          <h2>{editing ? 'Editar Hábito' : 'Criar Novo Hábito'}</h2>
-          <button onClick={onClose} className="mf-icon-btn" aria-label="Fechar">
-            <X size={18} />
+    <dialog ref={dialog} aria-labelledby="habit-title" onCancel={event => {
+      event.preventDefault();
+      if (!saving) onClose();
+    }}>
+      <div className="row">
+        <h2 id="habit-title">{editing ? 'Editar hábito' : 'Novo hábito'}</h2>
+        <button className="icon" onClick={onClose} aria-label="Fechar" disabled={saving}><X /></button>
+      </div>
+      <form onSubmit={submit} className="fields">
+        <label>Nome do hábito
+          <input id="habit-name" name="nome" defaultValue={editing?.nome} required maxLength={120} placeholder="Ex: Meditar" />
+        </label>
+        <fieldset>
+          <legend>Tipo de registro</legend>
+          <div className="segment">
+            <label><input type="radio" name="tipo" checked={tipo === 'SIM_NAO'} onChange={() => setTipo('SIM_NAO')} />Sim ou não</label>
+            <label><input type="radio" name="tipo" checked={tipo === 'QUANTITATIVO'} onChange={() => setTipo('QUANTITATIVO')} />Quantitativo</label>
+          </div>
+        </fieldset>
+        <div className="habit-goal" hidden={tipo !== 'QUANTITATIVO'}>
+          <label>Meta
+            <input id="habit-meta" name="metaValor" type="number" min="0.1" step="0.1" placeholder="10"
+              defaultValue={editing?.metaValor} required={tipo === 'QUANTITATIVO'} disabled={tipo !== 'QUANTITATIVO'} />
+          </label>
+          <label>Unidade
+            <input id="habit-unidade" name="unidade" maxLength={50} placeholder="páginas" defaultValue={editing?.unidade} />
+          </label>
+        </div>
+        <label>Frequência
+          <select name="frequencia" defaultValue={editing?.frequencia ?? 'DIARIO'}>
+            {Object.entries(frequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        {error && <p role="alert">{error}</p>}
+        <div className="actions">
+          <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancelar</button>
+          <button type="submit" className="btn primary" disabled={saving}>
+            {saving ? 'Salvando…' : editing ? 'Salvar alterações' : 'Salvar hábito'}
           </button>
         </div>
-
-        <form className="mf-form" onSubmit={submit}>
-          <label className="mf-label" htmlFor="habit-name">Nome do Hábito</label>
-          <input
-            id="habit-name"
-            className="mf-input"
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder="Ex: Meditar"
-            required
-            maxLength={120}
-            aria-required
-          />
-
-          <label className="mf-label">Tipo do Hábito</label>
-          <div className="mf-grid-typeselect" role="tablist" aria-label="Tipo do hábito">
-            <button
-              type="button"
-              className={`mf-type-item ${tipo === 'SIM_NAO' ? 'active' : ''}`}
-              onClick={() => setTipo('SIM_NAO')}
-              role="tab"
-              aria-selected={tipo === 'SIM_NAO'}
-            >
-              Sim / Não
-            </button>
-
-            <button
-              type="button"
-              className={`mf-type-item ${tipo === 'QUANTITATIVO' ? 'active' : ''}`}
-              onClick={() => setTipo('QUANTITATIVO')}
-              role="tab"
-              aria-selected={tipo === 'QUANTITATIVO'}
-            >
-              Quantitativo
-            </button>
-          </div>
-
-          <label className="mf-label">Frequência</label>
-          <div className="mf-frequency-row">
-            <button
-              type="button"
-              className={`mf-frequency-btn ${frequencia === 'DIARIO' ? 'active' : ''}`}
-              onClick={() => setFrequencia('DIARIO')}
-            >
-              Diário
-            </button>
-            <button
-              type="button"
-              className={`mf-frequency-btn ${frequencia === 'SEMANAL' ? 'active' : ''}`}
-              onClick={() => setFrequencia('SEMANAL')}
-            >
-              Semanal
-            </button>
-            <button
-              type="button"
-              className={`mf-frequency-btn ${frequencia === 'MENSAL' ? 'active' : ''}`}
-              onClick={() => setFrequencia('MENSAL')}
-            >
-              Mensal
-            </button>
-          </div>
-
-          {tipo === 'QUANTITATIVO' && (
-            <>
-              <label className="mf-label" htmlFor="habit-meta">Meta (Valor)</label>
-              <input
-                id="habit-meta"
-                className="mf-input"
-                type="number"
-                value={metaValor}
-                onChange={(e) => setMetaValor(e.target.value)}
-                placeholder="Ex: 5"
-                required
-                min="0.1"
-                step="0.1"
-              />
-
-              <label className="mf-label" htmlFor="habit-unidade">Unidade</label>
-              <input
-                id="habit-unidade"
-                className="mf-input"
-                type="text"
-                value={unidade}
-                onChange={(e) => setUnidade(e.target.value)}
-                placeholder="Ex: km, min, copos, páginas"
-                maxLength={50}
-              />
-            </>
-          )}
-
-          <div className="mf-form-actions">
-            <button type="button" onClick={onClose} className="mf-btn mf-btn-outline">Cancelar</button>
-            <button type="submit" className="mf-btn mf-btn-primary" disabled={saving}>
-              {saving ? 'Salvando...' : (editing ? 'Salvar alterações' : 'Salvar Hábito')}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </dialog>
   );
 }

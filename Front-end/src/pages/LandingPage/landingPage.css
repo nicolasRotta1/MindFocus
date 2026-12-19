@@ -1,9 +1,49 @@
-.landing {
-  min-height: 100vh;
-  background: linear-gradient(
-    to bottom right,
-    #eff6ff, 
-    #ecfdf5, 
-    #faf5ff  
-  );
+.landing { background: var(--paper) }
+.scene {
+  min-height: max(665px, 50vw); background: url('/serra.webp') center bottom / 100% auto no-repeat;
+  padding-bottom: 16vw;
+}
+.landing header { min-height: clamp(84px, 7vw, 120px) }
+.scene .wrap { width: 84%; max-width: 1560px }
+.landing nav { display: flex; align-items: center; gap: 2.2rem }
+.landing nav a { text-decoration: none; font-size: 1rem }
+.landing .btn { border-radius: 99px }
+.landing nav .btn { padding-inline: 1.6rem }
+.intro { padding-top: clamp(48px, 4.6vw, 120px) }
+.intro h1 { font-size: clamp(68px, 7.1vw, 138px); line-height: .99; font-weight: 530; letter-spacing: -.06em }
+.intro em { color: #237360; font-weight: 450 }
+.intro p { max-width: 23em; margin: 1.55rem 0 1.9rem; font-size: clamp(18px, 1.42vw, 26px); color: #405b52 }
+.intro .btn { font-size: 1.07rem; padding: 1.06rem 1.65rem; gap: 1.4rem }
+.example { padding-block: clamp(4rem, 7vw, 9rem); display: grid; grid-template-columns: 1.15fr 1fr; gap: 10%; align-items: center }
+.example h2 { margin-block: 1rem; font-size: clamp(2.3rem, 3.5vw, 3.5rem) }
+.example p:not(.kicker) { font-size: 1.09rem; line-height: 1.65 }
+.example a { display: inline-flex; align-items: center; gap: .5rem; margin-top: 1.6rem }
+.sample { border: 1px solid #afbeaa; border-radius: 18px; padding: clamp(1.25rem, 3vw, 3rem); background: #fdfdf8 }
+.sample .row:first-child { color: var(--accent); font-size: .875rem }
+.sample .row:first-child svg { font-size: 1.6rem }
+.sample h3 { margin: 1.75rem 0 .5rem; font-size: 1.5rem }
+.sample button { border: 1px solid var(--line); border-radius: 50% }
+.sample button:disabled { cursor: default }
+.sample progress { display: block; margin: .75rem 0 1.15rem; width: 100%; accent-color: var(--green) }
+@media (max-width: 1000px) {
+  .intro p { max-width: 43vw }
+  .scene .wrap { width: 89% }
+  .scene { background-size: 110% auto; background-position: 68% bottom; padding-bottom: 21vw }
+}
+@media (max-width: 760px) {
+  .scene .wrap { width: calc(100% - 2rem) }
+  .landing header { min-height: 72px }
+  .landing nav { gap: .95rem }
+  .landing nav a { font-size: .925rem }
+  .landing nav a:first-child { display: none }
+  .landing nav .btn { padding: .55rem .9rem }
+  .intro { text-align: center; padding-top: 2.6rem }
+  .intro h1 { font-size: clamp(3rem, 14.8vw, 5.1rem) }
+  .intro p { max-width: 22em; margin: 1.3rem auto; font-size: 1.05rem }
+  .intro .btn { padding: .9rem 1.4rem; font-size: 1rem }
+  .scene { background-size: 190% auto; background-position: right bottom; padding-bottom: 80vw; min-height: 0 }
+  .example { grid-template-columns: 1fr; gap: 2rem }
+}
+@media (max-width: 365px) {
+  .landing nav .btn { display: none }
 }

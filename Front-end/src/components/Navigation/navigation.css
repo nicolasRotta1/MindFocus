@@ -1,0 +1,24 @@
+.brand {
+  display: inline-flex; align-items: center; gap: .5rem; color: var(--ink); text-decoration: none;
+  font-weight: 825; letter-spacing: -.055em; font-size: 1.55rem;
+}
+.topbar { background: white; border-bottom: 1px solid var(--line) }
+.topbar .wrap, .topbar nav, .account, .topbar nav a { display: flex; align-items: center }
+.topbar .wrap { min-height: 78px; justify-content: space-between; gap: 1rem }
+.topbar nav { gap: 2rem }
+.topbar nav a { gap: .5rem; text-decoration: none; color: var(--muted); padding: .6rem 0; border-bottom: 2px solid transparent }
+.topbar nav a:hover, .topbar nav .active { color: var(--green); border-color: #e98044 }
+.account { gap: .3rem }
+@media (max-width: 760px) {
+  .brand { font-size: 1.28rem; gap: .28rem }
+  .brand img { width: 32px; height: auto }
+  .account { gap: 0 }
+  .topbar .wrap { min-height: 66px }
+  .topbar nav {
+    position: fixed; z-index: 3; bottom: 0; inset-inline: 0; background: white; padding-bottom: env(safe-area-inset-bottom);
+    border-top: 1px solid var(--line); justify-content: space-evenly; gap: 0;
+  }
+  .topbar nav a { justify-content: center; width: 50%; padding: 1rem; font-size: .94rem }
+  .topbar + main { padding-bottom: calc(88px + env(safe-area-inset-bottom)) }
+  html { scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom)) }
+}

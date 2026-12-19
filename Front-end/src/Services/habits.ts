@@ -1,6 +1,12 @@
 export type HabitType = 'SIM_NAO' | 'QUANTITATIVO';
 export type HabitFrequency = 'DIARIO' | 'SEMANAL' | 'MENSAL';
-export type HabitStatus = 'PENDENTE' | 'CONCLUIDO' | 'ATRASADO';
+export type HabitStatus = 'PENDENTE' | 'CONCLUIDO';
+
+export const frequencies: Record<HabitFrequency, string> = {
+  DIARIO: 'Diário',
+  SEMANAL: 'Semanal',
+  MENSAL: 'Mensal',
+};
 
 export interface HabitRequest {
   nome: string;
@@ -10,21 +16,16 @@ export interface HabitRequest {
   unidade?: string;
 }
 
-export interface HabitResponse {
-  id: string;           
-  nome: string;
+export interface HabitResponse extends HabitRequest {
+  id: string;
   concluido: boolean;
   progresso: number;
   valorHoje?: number;
   streakAtual: number;
   status: HabitStatus;
-  tipo: HabitType;
-  frequencia: HabitFrequency;
-  metaValor?: number;
-  unidade?: string;
   dataConsulta: string;
   criadoEm: string;
-  atualizadoEm: string; 
+  atualizadoEm: string;
 }
 
 export interface DashboardUsuario {
@@ -35,7 +36,4 @@ export interface DashboardUsuario {
   percentualHoje: number;
   streakAtual: number;
   dataConsulta: string;
-  completedDays?: boolean[];
-  weeklyStats?: number[];
-  monthProgress?: number;
 }

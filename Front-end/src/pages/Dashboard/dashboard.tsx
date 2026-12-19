@@ -1,210 +1,128 @@
-import './dashboard.css';
-import { addDays, calendarDate } from '../../calendar';
+import { useEffect, useState } from 'react';
+import { Sprout } from 'lucide-react';
+import { addDays } from '../../calendar';
 import {
-  getHabits,
-  concludeHabit,
-  unconcludeHabit,
-  deleteHabit,
-  getDashboardUsuario,
-  getDashboardHistory,
+  getHabits, deleteHabit, getDashboardUsuario, getDashboardHistory,
 } from '../../Services/HabitsService';
 import { errorMessage } from '../../config/api';
-import type { DashboardUsuario, HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
-import { useCallback, useEffect, useState } from 'react';
-import Sidebar from '../../components/SideBar/sidebar';
-import StatsCards from '../../components/StatCard/statcard';
+import type { HabitResponse } from '../../Services/habits';
+import Navigation from '../../components/Navigation/Navigation';
 import HabitCard from '../../components/HabitCard/habitcard';
-import HabitCardQuantitativo from '../../components/HabitCard/habitcard-quantitativo';
 import ProgressSection from '../../components/ProgressSection/progresssection';
-import FloatingButton from '../../components/FloatingButton/floatingbutton';
 import NewHabitModal from '../../components/NewHabitModal/newhabitmodal';
 import HeaderDashboard from '../../components/HeaderDashboard/headerdashboard';
-import HabitoFilter from '../../components/HabitoFilter/habitofilter';
+import NotificationBell from '../../components/HeaderDashboard/NotificationBell';
+import HabitoFilter, { type Filters } from '../../components/HabitoFilter/habitofilter';
+import './dashboard.css';
+
+async function loadDashboard() {
+  const [habits, summary] = await Promise.all([getHabits(), getDashboardUsuario()]);
+  const ate = summary.dataConsulta;
+  const week = await getDashboardHistory({ de: addDays(ate, -6), ate }).catch(() => null);
+  return { habits, summary, week };
+}
 
 export default function Dashboard() {
-  const [habits, setHabits] = useState<HabitResponse[]>([]);
-  const [dashboard, setDashboard] = useState<DashboardUsuario | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [data, setData] = useState<Awaited<ReturnType<typeof loadDashboard>>>();
+  const [revision, setRevision] = useState(0);
   const [notificationRevision, setNotificationRevision] = useState(0);
-  const [progressError, setProgressError] = useState('');
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [editing, setEditing] = useState<HabitResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  
-  // Filter states
-  const [filterTipo, setFilterTipo] = useState<HabitType | ''>('');
-  const [filterStatus, setFilterStatus] = useState<HabitStatus | ''>('');
-  const [filterFrequencia, setFilterFrequencia] = useState<HabitFrequency | ''>('');
+  const [filters, setFilters] = useState<Filters>({});
+  // undefined fecha o formulário, null abre um hábito novo.
+  const [editing, setEditing] = useState<HabitResponse | null>();
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  useEffect(() => {
+    let active = true;
+    loadDashboard().then(result => {
+      if (active) setData(result);
+    }).catch(() => {
+      if (active) setFailed(true);
+    }).finally(() => {
+      if (active) setBusy(false);
+    });
+    return () => { active = false; };
+  }, [revision]);
+
+  const refresh = () => {
+    setBusy(true);
+    setFailed(false);
+    setRevision(current => current + 1);
+  };
+
+  const save = async (operation: () => Promise<unknown>, deleting = false) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
     try {
-      // 1 - pega hábitos do usuário com filtros
-      const data = await getHabits({
-        tipo: filterTipo,
-        status: filterStatus,
-        frequencia: filterFrequencia,
-      });
-      setHabits(data);
-
-      // 2 - pega overview por usuário (endpoint do backend)
-      const dash = await getDashboardUsuario();
-
-      // Preencher dados semanais (weeklyStats e completedDays) usando o endpoint de histórico
-      try {
-        const end = dash.dataConsulta;
-        const { days } = await getDashboardHistory({ de: addDays(end, -6), ate: end });
-
-        // Inicializa arrays [Seg,Ter,Qua,Qui,Sex,Sáb,Dom]
-        const weeklyStatsArr = [0, 0, 0, 0, 0, 0, 0];
-        const completedDaysArr = [false, false, false, false, false, false, false];
-
-        days.forEach(item => {
-          const idx = (calendarDate(item.data).getUTCDay() + 6) % 7;
-          weeklyStatsArr[idx] = item.progresso ?? 0;
-          completedDaysArr[idx] = (item.progresso ?? 0) > 0;
-        });
-
-        setDashboard({ ...dash, weeklyStats: weeklyStatsArr, completedDays: completedDaysArr });
-      } catch {
-        // fallback para dash sem weekly data
-        setDashboard(dash);
-      }
-
-    } catch {
-      console.warn('Não foi possível carregar o dashboard.');
-    } finally {
-      setLoading(false);
-    }
-  }, [filterTipo, filterStatus, filterFrequencia]);
-
-  useEffect(() => { void load(); }, [load]);
-
-  const saveProgress = async (save: () => Promise<unknown>) => {
-    if (saving) return;
-    setSaving(true);
-    setProgressError('');
-    try {
-      await save();
+      await operation();
+      if (deleting) setNotificationRevision(current => current + 1);
     } catch (err) {
-      setProgressError(errorMessage(err, 'Erro ao registrar progresso.'));
+      setError(errorMessage(err, deleting ? 'Erro ao excluir hábito.' : 'Erro ao registrar progresso.'));
     } finally {
-      await load();
-      setSaving(false);
+      refresh();
     }
   };
 
-  const handleConclude = (id: number | string, valor?: number) =>
-    saveProgress(() => concludeHabit(id, valor));
-
-  const handleUnconclude = (id: number | string) =>
-    saveProgress(() => unconcludeHabit(id));
-
-  const reloadAfterChange = () => {
-    setNotificationRevision(current => current + 1);
-    return load();
-  };
-
-  const handleDelete = async (id: number | string) => {
-    if (!confirm('Deseja realmente excluir este hábito?')) return;
-    try {
-      await deleteHabit(id);
-      await reloadAfterChange();
-    } catch (err) {
-      alert(errorMessage(err, 'Erro ao excluir hábito.'));
-    }
-  };
-
-  const handleEdit = (h: HabitResponse) => {
-    setEditing(h);
-    setIsModalOpen(true);
-  };
+  const shown = data?.habits.filter(habit =>
+    (!filters.status || habit.status === filters.status) &&
+    (!filters.frequencia || habit.frequencia === filters.frequencia) &&
+    (!filters.tipo || habit.tipo === filters.tipo)
+  );
 
   return (
-    <div className="mf-app-root">
-      <Sidebar />
-      <div className="mf-main-content">
-        <HeaderDashboard streak={dashboard?.streakAtual} revision={notificationRevision} />
-
-        <main className="mf-main-padded">
-          <StatsCards
-            ativos={dashboard?.totalHabitos ?? habits.length}
-            concluidosNaSemana={dashboard?.concluidosSemana ?? 0}
-            streakDias={dashboard?.streakAtual ?? 0}
-            consistencia={dashboard?.percentualHoje ?? 0}
-          />
-
-          <HabitoFilter
-            tipo={filterTipo}
-            status={filterStatus}
-            frequencia={filterFrequencia}
-            onTipoChange={setFilterTipo}
-            onStatusChange={setFilterStatus}
-            onFrequenciaChange={setFilterFrequencia}
-            onClear={() => {
-              setFilterTipo('');
-              setFilterStatus('');
-              setFilterFrequencia('');
-            }}
-          />
-
-          <div className="mf-grid-layout">
-            <div className="mf-left">
-              <div className="mf-habits-header">
-                <h2>Meus Hábitos</h2>
-                <span className="mf-muted">{habits.length} hábitos</span>
-              </div>
-
-              {progressError && <p role="alert">{progressError}</p>}
-              {loading ? (
-                <p>Carregando...</p>
-              ) : (
-                <div className="mf-habits-grid">
-                  {habits.map((h) => 
-                    h.tipo === 'QUANTITATIVO' ? (
-                      <HabitCardQuantitativo
-                        key={h.id}
-                        {...h}
-                        saving={saving}
-                        onConclude={handleConclude}
-                        onUnconclude={handleUnconclude}
-                        onEdit={handleEdit}
-                        onDelete={handleDelete}
-                      />
-                    ) : (
-                      <HabitCard
-                        key={h.id}
-                        {...h}
-                        saving={saving}
-                        onConclude={handleConclude}
-                        onUnconclude={handleUnconclude}
-                        onEdit={handleEdit}
-                        onDelete={handleDelete}
-                      />
-                    )
-                  )}
-                </div>
-              )}
-            </div>
-
-            <aside className="mf-right">
-              <ProgressSection
-                completedDays={dashboard?.completedDays ?? [false,false,false,false,false,false,false]}
-                weeklyStats={dashboard?.weeklyStats ?? [0,0,0,0,0,0,0]}
-                monthProgress={dashboard?.monthProgress ?? dashboard?.percentualHoje ?? 0}
-              />
-            </aside>
+    <>
+      <Navigation><NotificationBell revision={notificationRevision} /></Navigation>
+      <main className="wrap dashboard">
+        {failed ? (
+          <div className="surface">
+            <p role="alert">Não foi possível atualizar os hábitos. Confira sua conexão.</p>
+            <button onClick={refresh}>Tentar novamente</button>
           </div>
-        </main>
-      </div>
-
-      <FloatingButton onClick={() => { setEditing(null); setIsModalOpen(true); }} />
-      <NewHabitModal
-        isOpen={isModalOpen}
-        onClose={() => { setIsModalOpen(false); setEditing(null); }}
-        editing={editing}
-        onSaved={reloadAfterChange}
-      />
-    </div>
+        ) : !data ? <p role="status">Carregando hábitos…</p> : (
+          <>
+            <HeaderDashboard summary={data.summary} busy={busy} onAdd={() => setEditing(null)} />
+            <div className="dashboard-columns">
+              <section aria-busy={busy}>
+                <HabitoFilter value={filters} onChange={setFilters} />
+                {error && <p role="alert">{error}</p>}
+                {shown?.map(habit => (
+                  <HabitCard key={habit.id} habit={habit} busy={busy} onEdit={() => setEditing(habit)}
+                    onSave={save} onDelete={() => {
+                      if (confirm('Excluir “' + habit.nome + '” e todos os seus registros?')) {
+                        void save(() => deleteHabit(habit.id), true);
+                      }
+                    }} />
+                ))}
+                {!data.habits.length ? (
+                  <div className="surface empty">
+                    <Sprout />
+                    <h3>O que você quer fazer hoje?</h3>
+                    <p>Comece com algo pequeno, como ler dez páginas ou fazer uma caminhada.</p>
+                    <button onClick={() => setEditing(null)} disabled={busy}>Criar meu primeiro hábito</button>
+                  </div>
+                ) : !shown?.length && (
+                  <div className="surface empty">
+                    <p>Nenhum hábito corresponde aos filtros.</p>
+                    <button onClick={() => setFilters({})}>Limpar filtros</button>
+                  </div>
+                )}
+              </section>
+              <ProgressSection summary={data.summary} days={data.week?.days} retry={refresh} />
+            </div>
+          </>
+        )}
+      </main>
+      {editing !== undefined && (
+        <NewHabitModal editing={editing} onClose={() => setEditing(undefined)} onSaved={() => {
+          setEditing(undefined);
+          setFilters({});
+          setError('');
+          setNotificationRevision(current => current + 1);
+          refresh();
+        }} />
+      )}
+    </>
   );
 }

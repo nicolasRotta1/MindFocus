@@ -1,148 +1,92 @@
-import {
-  Edit2,
-  Trash2,
-  CheckCircle,
-  Briefcase,
-  History,
-} from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import './habitcard.css';
+import { useRef, useState, type FormEvent } from 'react';
+import { Check, History, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { formatCreationDate } from '../../calendar';
-import type { HabitResponse, HabitType, HabitFrequency, HabitStatus } from '../../Types';
+import { frequencies, type HabitResponse } from '../../Services/habits';
+import { concludeHabit, unconcludeHabit } from '../../Services/HabitsService';
+import './habitcard.css';
 
-interface Props extends HabitResponse {
-  saving: boolean;
-  onConclude?: (id: number | string) => Promise<void>;
-  onUnconclude?: (id: number | string) => Promise<void>;
-  onEdit?: (habit: HabitResponse) => void;
-  onDelete?: (id: number | string) => Promise<void>;
+interface Props {
+  habit: HabitResponse;
+  busy: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onSave: (operation: () => Promise<unknown>) => Promise<void>;
 }
 
-const typeMap: Record<
-  HabitType,
-  { className: string; Icon: any }
-> = {
-  SIM_NAO: { className: 'mf-type-green', Icon: CheckCircle },
-  QUANTITATIVO: { className: 'mf-type-blue', Icon: Briefcase },
-};
+export default function HabitCard({ habit, busy, onEdit, onDelete, onSave }: Props) {
+  const { id, nome, tipo, frequencia, criadoEm, streakAtual, concluido, valorHoje, metaValor, unidade, progresso } = habit;
+  const quantitative = tipo === 'QUANTITATIVO';
+  const [recording, setRecording] = useState(false);
+  const recordButton = useRef<HTMLButtonElement>(null);
 
-const statusColor: Record<HabitStatus, string> = {
-  PENDENTE: 'mf-status-green',
-  CONCLUIDO: 'mf-status-green',
-  ATRASADO: 'mf-status-gray',
-};
+  const stopRecording = () => {
+    setRecording(false);
+    requestAnimationFrame(() => recordButton.current?.focus());
+  };
 
-const frequencyLabel: Record<HabitFrequency, string> = {
-  DIARIO: 'Diário',
-  SEMANAL: 'Semanal',
-  MENSAL: 'Mensal',
-};
-
-export default function HabitCard(props: Props) {
-  const navigate = useNavigate();
-  const {
-    id,
-    nome,
-    tipo,
-    frequencia,
-    status = 'PENDENTE',
-    criadoEm,
-    streakAtual,
-    concluido,
-    saving,
-    onConclude,
-    onUnconclude,
-    onEdit,
-    onDelete,
-  } = props;
-
-  const { className: typeClass, Icon } = typeMap[tipo];
-
-  const createdAtText = formatCreationDate(criadoEm);
+  const record = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const value = Number(new FormData(event.currentTarget).get('valor'));
+    await onSave(() => concludeHabit(id, value));
+    stopRecording();
+  };
 
   return (
-    <article className="mf-card">
-      <div className="mf-top">
-        <div>
-          <div className="mf-title-row">
-            <h3 className="mf-title">{nome}</h3>
-            <span
-              className={`mf-status-dot ${statusColor[status]}`}
-              title={status}
-            ></span>
-          </div>
-
-          <div className="mf-meta">
-            <span className={`mf-type-badge ${typeClass}`}>
-              <Icon size={14} />
-              <span className="mf-type-text">{tipo}</span>
-            </span>
-
-            <span className="mf-frequency-badge">
-              {frequencyLabel[frequencia]}
-            </span>
-
-            <span className="mf-start-text">
-              Desde {createdAtText}
-            </span>
-          </div>
-
-          <div className="mf-habit-stats">
-            <small>Streak: {streakAtual} dias</small>
-            <small>{concluido ? '✅ Concluído hoje' : '— Ainda não'}</small>
-          </div>
-        </div>
+    <article className="surface habit" aria-labelledby={'name-' + id}>
+      <div className="habit-heading">
+        <h3 id={'name-' + id}>{nome}</h3>
+        {concluido && <strong><Check />Concluído</strong>}
       </div>
-
-      <div className="mf-actions">
-        {concluido ? (
-          <button
-            disabled={saving}
-            className="mf-btn mf-btn-secondary"
-            onClick={async () =>
-              onUnconclude && (await onUnconclude(id))
-            }
-          >
-            <CheckCircle size={16} />
-            <span>Desconcluir</span>
-          </button>
+      <div className="details">
+        <span>{frequencies[frequencia]}</span>
+        <span>Desde {formatCreationDate(criadoEm)}</span>
+        <span>{streakAtual === 1 ? '1 dia seguido' : streakAtual + ' dias seguidos'}</span>
+      </div>
+      {quantitative && (
+        <div className="quantity">
+          <div className="row">
+            <div>
+              <strong className="mf-quant-value">{valorHoje ?? 0} {unidade}</strong>{' '}
+              <span className="mf-quant-meta">/ {metaValor} {unidade}</span>
+            </div>
+            <b className="mf-quant-percent">{progresso}%</b>
+          </div>
+          <div className="track"><div style={{ width: progresso + '%' }} /></div>
+        </div>
+      )}
+      <div className="row controls">
+        {recording ? (
+          <form className="actions" onSubmit={record} onKeyDown={event => {
+            if (!busy && event.key === 'Escape') stopRecording();
+          }}>
+            <label>Total de hoje {unidade && '(' + unidade + ')'}
+              <input type="number" name="valor" autoFocus min="0" step="any" defaultValue={valorHoje} required />
+            </label>
+            <button type="submit" className="btn primary" disabled={busy}>Confirmar</button>
+            <button type="button" onClick={stopRecording} disabled={busy}>Cancelar</button>
+          </form>
+        ) : quantitative ? (
+          <div className="actions">
+            <button className="btn" ref={recordButton} disabled={busy} onClick={() => setRecording(true)}>
+              {valorHoje == null ? <><Plus />Registrar progresso</> : 'Corrigir progresso'}
+            </button>
+            {valorHoje != null && (
+              <button className="icon" aria-label="Desregistrar" title="Desregistrar" disabled={busy}
+                onClick={() => onSave(() => unconcludeHabit(id))}><RotateCcw /></button>
+            )}
+          </div>
         ) : (
-          <button
-            disabled={saving}
-            className="mf-btn mf-btn-success"
-            onClick={async () =>
-              onConclude && (await onConclude(id))
-            }
-          >
-            <CheckCircle size={16} />
-            <span>Concluir</span>
+          <button className="btn" disabled={busy} onClick={() => onSave(() => concluido ? unconcludeHabit(id) : concludeHabit(id))}>
+            {concluido ? <><RotateCcw />Desconcluir</> : <><Check />Concluir</>}
           </button>
         )}
-
-        <button
-          className="mf-icon-btn"
-          onClick={() => navigate(`/habits/${id}/history`)}
-          title="Ver Histórico"
-        >
-          <History size={16} />
-        </button>
-        <button
-          className="mf-icon-btn"
-          onClick={() => onEdit && onEdit(props)}
-          title="Editar"
-        >
-          <Edit2 size={16} />
-        </button>
-        
-        <button
-          className="mf-icon-btn mf-delete"
-          onClick={async () =>
-            onDelete && (await onDelete(id))
-          }
-          title="Excluir"
-        >
-          <Trash2 size={16} />
-        </button>
+        <div className="tools">
+          <Link className="icon" to={'/habits/' + id + '/history'} title="Ver Histórico" aria-label="Ver histórico"><History /></Link>
+          <button className="icon" title="Editar" disabled={busy} onClick={onEdit}><Pencil /></button>
+          <button className="icon danger" title="Excluir" disabled={busy} onClick={onDelete}><Trash2 /></button>
+        </div>
       </div>
     </article>
   );

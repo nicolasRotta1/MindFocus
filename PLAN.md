@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Próxima entrega — 6.** Revisar a interface em celular e desktop, consolidar a documentação e ensaiar a apresentação com uma base nova.
+**Etapas 1 a 6 concluídas.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação). O aceite continua local enquanto o GitHub Actions estiver em pausa.
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | 3B | Concluída | Edição, registro diário e histórico usam o dia de referência do serviço |
 | 4 | Concluída | Dashboard e rotina com número constante de consultas nos cenários medidos |
 | 5 | Concluída | Uma fila de entrega, uma de erros e leitura de avisos pelo sino do dashboard |
-| 6 | Planejada | Interface revisada e roteiro de apresentação reproduzível |
+| 6 | Concluída | Interface revisada e roteiro de apresentação reproduzível |
 
 ## Arquitetura e limites
 
@@ -109,7 +109,7 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 | Rotina com 50 hábitos em 7 dias | 1 → 1 | 53 → 3 | 554 → 554 |
 | Rotina com 50 hábitos em 30 dias | 1 → 1 | 53 → 3 | 2.164 → 2.164 |
 
-- [x] Retornar valor, percentual, conclusão e sequência com a lista de hábitos. O [dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) e o [cabeçalho](Front-end/src/components/HeaderDashboard/headerdashboard.tsx) usam a mesma sequência global, independente dos filtros. As duas rotas de resumo compartilham a implementação. Os testes verificam que a página não pede estatísticas nem conclusão por cartão.
+- [x] Retornar valor, percentual, conclusão e sequência com a lista de hábitos. O [dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) usa um único resumo para o [cabeçalho](Front-end/src/components/HeaderDashboard/headerdashboard.tsx) e a [sequência global](Front-end/src/components/ProgressSection/progresssection.tsx), independente dos filtros. As duas rotas de resumo compartilham a implementação. Os testes verificam que a página não pede estatísticas nem conclusão por cartão.
 - [x] Usar [consultas por usuário e período](Back-end/habito-service/src/main/java/com/example/habito_service/repositories/HabitoConcluidoRepository.java) para os registros de hoje e os totais. O MySQL calcula a sequência por hábito e agrupa o histórico por data. O serviço preenche os dias vazios e reutiliza o UUID que o filtro de segurança já autenticou. O Hibernate detecta a versão do banco para habilitar funções de janela. O relacionamento com os registros fica sob demanda, preservando as cascatas e os bloqueios de escrita.
 - [x] Na 3B.3, separar a consulta da data de referência da busca por período no [histórico individual](Front-end/src/pages/HabitHistory/habithistory.tsx). Ignorar respostas antigas e sinalizar intervalos invertidos na interface.
 - [x] Abrir a rotina com o período e os resultados na mesma [resposta do histórico](Back-end/README.md#histórico-do-dashboard). Exigir datas válidas e ordenadas, com até 3.660 dias inclusive por consulta, para limitar a geração de linhas diárias.
@@ -131,12 +131,20 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 
 ## 6. Interface e apresentação
 
-- [ ] Revisar filtros e variantes de cartões, remover duplicações e arquivos sem uso. Agrupar estilos e tipos conforme a funcionalidade.
-- [ ] Verificar página inicial, cadastro, login, perfil, dashboard, rotina, histórico e notificações em celular e desktop. Conferir teclado, foco nos modais, carregamento, telas vazias e mensagens de erro.
-- [ ] Revisar os READMEs e padronizar as instruções de execução local. Conferir as versões necessárias de Java e Node e manter credenciais fora do Git e dos logs.
-- [ ] Ensaiar a apresentação com uma base nova. Subir pelo Compose, cadastrar uma conta, criar um hábito diário, registrar progresso parcial, editar, concluir, consultar o histórico, ler a notificação e sair. Recarregar uma rota privada pelo Nginx durante o ensaio.
+- [x] Redesenhar a página inicial com uma [ilustração própria](Front-end/public/serra.webp) e uma meta de leitura interativa. Unificar [cadastro e login](Front-end/src/pages/Access/Access.tsx), navegação, formulários e estilos básicos. Manter o acesso às rotas antigas.
+- [x] Usar um [cartão](Front-end/src/components/HabitCard/habitcard.tsx) para os dois tipos de registro e um [filtro](Front-end/src/components/HabitoFilter/habitofilter.tsx) sobre a lista completa. Remover componentes duplicados, ativos do Vite, funções sem uso e as duas exceções do ESLint. Agrupar os [tipos de hábitos](Front-end/src/Services/habits.ts) com o cliente da API.
+- [x] Priorizar o registro diário em **Hoje**. Exibir o percentual de hoje, os últimos sete dias em ordem cronológica e as conclusões desde segunda-feira. Manter o resumo independente dos filtros. Retirar o percentual mensal que repetia o valor diário e o filtro de atraso que o serviço não calcula.
+- [x] Revisar perfil, notificações, rotina e histórico. Indicar carregamento, resultados vazios e falhas com nova tentativa. Usar um diálogo nativo com foco inicial no nome, seleção por setas e cancelamento com Esc.
+- [x] Consolidar as instruções de [execução](README.md#início-rápido), [APIs](Back-end/README.md#configuração-local), [frontend](Front-end/README.md) e [infraestrutura](infra/README.md). Conferir Java 17 nos projetos e os requisitos do Vite. Remover credenciais fixas e a configuração externa de mensageria. Gerar valores locais fora do Git. As credenciais antigas ainda constam no histórico do repositório e devem ser revogadas se estiverem ativas.
+- [x] Automatizar o [ensaio com base vazia](infra/tests/demo.mjs) em 1.280 e 390 px. Cadastrar, entrar, criar um hábito diário quantitativo, registrar 4/10, editar mantendo 40%, concluir com 10/10, testar os filtros e recarregar o histórico pelo Nginx. Conferir a rotina, a leitura de um aviso, o perfil e a proteção da rota após sair.
+
+**Ambiente** — o Compose local usa o projeto `mindfocus-local` e volumes próprios. O broker publica AMQP em 5673 por padrão porque a porta 5672 estava ocupada no host. O [gerador](infra/init-env.mjs) cria quatro valores aleatórios em `infra/.env` e preserva o arquivo se ele já existir. A suíte integrada usa seu próprio Compose descartável.
 
 ## Verificação e entrega
+
+**Validação local da etapa 6 em 19/12/2026** — passaram os 13 testes Java com JDK 21, incluindo três com Testcontainers, a instalação limpa, o lint e o build do frontend com Node 26.15 e o ensaio completo nos dois tamanhos de tela. O Compose de desenvolvimento iniciou os cinco serviços com volumes novos. No Chrome, a navegação e os formulários couberam em 320, 390, 430, 768, 1.024 e 1.440 px, inclusive com nomes longos. Falhas simuladas na lista, no formulário e no histórico permitiram nova tentativa. A falha ao salvar preservou o rascunho. A conferência das saídas do Compose não encontrou os quatro valores gerados nem tokens JWT.
+
+Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`. O dashboard manteve 5 GETs e 14 SELECTs com 1 e 50 hábitos. O teste de migrações inicializou um MySQL vazio e preservou os históricos do Flyway depois do reinício. A revisão dos documentos conferiu 100 links locais e 14 exemplos JSON. A instalação local avisou sobre scripts de dependências bloqueados pelo npm e dados antigos de `baseline-browser-mapping`. O lint e o build terminaram com código zero.
 
 **Validação local da etapa 5 em 18/12/2026** — passaram os 13 testes Java, incluindo três com Testcontainers, lint, build, Flyway com reinício e os fluxos HTTP e Chrome nos perfis `docker` e `default`. Os [testes no navegador](infra/tests/flows.mjs) cobrem a lista vazia, o contador, a leitura no desktop e no celular e o acesso ao histórico durante uma falha da API de notificações. O teste móvel detectou rolagem horizontal na sequência semanal. Após ajustar as sete colunas, o dashboard com o sino aberto coube em 320, 390, 430, 768 e 1.280 px na verificação com dados sintéticos. A abertura do dashboard manteve 5 GETs e 14 SELECTs com 1 ou 50 hábitos.
 

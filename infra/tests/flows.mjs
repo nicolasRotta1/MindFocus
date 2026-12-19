@@ -184,7 +184,7 @@ async function checkHabitEdit(page, frontend, database) {
   await page.goto(frontend + '/dashboard')
   await page.getByRole('button', { name: 'Adicionar hábito' }).click()
   await page.fill('#habit-name', 'Ler')
-  await page.getByRole('tab', { name: 'Quantitativo' }).click()
+  await page.getByRole('radio', { name: 'Quantitativo' }).check()
   await page.fill('#habit-meta', '10')
   await page.fill('#habit-unidade', 'páginas')
   await page.getByRole('button', { name: 'Salvar Hábito' }).click()
@@ -229,7 +229,7 @@ async function checkHabitEdit(page, frontend, database) {
     assert.equal(await card.locator('.mf-quant-meta').innerText(), '/ 10 páginas')
     assert.equal(await card.locator('.mf-quant-percent').innerText(), progresso + '%')
     await card.getByRole('button', { name: 'Corrigir progresso' }).waitFor()
-    assert.equal(await card.getByText('Streak: ' + Number(concluido) + ' dias').count(), 1)
+    assert.equal(await card.getByText(concluido ? '1 dia seguido' : '0 dias seguidos').count(), 1)
     const saved = await api(path, token)
     assert.deepEqual(saved, { ...habit, ...config, progresso, status, concluido,
       valorHoje: valor, streakAtual: Number(concluido), atualizadoEm: saved.atualizadoEm })

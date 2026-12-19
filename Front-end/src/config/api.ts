@@ -17,12 +17,9 @@ export const API_ENDPOINTS = {
     BASE: `/api/habitos`,
     CONCLUDE: (id: number | string) => `/api/habitos/${id}/concluir`,
     UNCONCLUDE: (id: number | string) => `/api/habitos/${id}/desconcluir`,
-    HISTORY: (id: number | string, de: string, ate: string) =>
-      `/api/habitos/${id}/historico?de=${de}&ate=${ate}`,
     HISTORY_PROGRESS: (id: number | string, de: string, ate: string) =>
       `/api/habitos/${id}/historico-progresso?de=${de}&ate=${ate}`,
     DASHBOARD_USER: `/api/habitos/dashboard/usuario`,
-    OVERVIEW: `/api/habitos/dashboard/overview`,
   },
   NOTIFICATIONS: {
     LIST: `/api/notifications`,

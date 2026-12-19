@@ -1,38 +1,33 @@
-import { Flame } from 'lucide-react';
-import './headerdashboard.css';
+import { Plus } from 'lucide-react';
+import { calendarDate, fullDate } from '../../calendar';
 import { useProfile } from '../../routes/useProfile';
-import { useNavigate } from 'react-router-dom';
-import NotificationBell from './NotificationBell';
+import type { DashboardUsuario } from '../../Services/habits';
+import './headerdashboard.css';
 
-export default function HeaderDashboard({ streak, revision }: { streak?: number; revision: number }) {
-  const navigate = useNavigate();
-  const { usuario: { nome: userName } } = useProfile();
-  const handleAvatarClick = () => {
-    navigate('/profile');
-  };
+interface Props {
+  summary: DashboardUsuario;
+  busy: boolean;
+  onAdd: () => void;
+}
 
+export default function HeaderDashboard({ summary, busy, onAdd }: Props) {
+  const { usuario } = useProfile();
+  const { dataConsulta, totalHabitos, concluidosHoje, percentualHoje } = summary;
   return (
-    <header className="mf-header">
+    <header className="today">
       <div>
-        <h2 className="mf-header-title">Olá, {userName}</h2>
-        <p className="mf-header-sub">Bem-vindo de volta ao seu espaço de hábitos</p>
-      </div>
-
-      <div className="mf-header-right">
-        <div className="mf-streak" title={`${streak ?? '-'} dias de streak`}>
-          <Flame size={16} />
-          <span className="mf-streak-text">{streak ?? '-' } dias de streak</span>
-        </div>
-
-        <NotificationBell revision={revision} />
-
-        <button 
-          className="mf-avatar"
-          aria-label="Ir para perfil"
-          onClick={handleAvatarClick}
-        >
-          {userName ? userName.charAt(0).toUpperCase() : 'U'}
-        </button>
+        <time className="kicker" dateTime={dataConsulta}>{fullDate.format(calendarDate(dataConsulta))}</time>
+        <h1 className="mf-header-title">Olá, {usuario.nome}</h1>
+        {totalHabitos > 0 && (
+          <div className="daily" role="status">
+            <div className="row">
+              <span>Hábitos concluídos hoje <b>{concluidosHoje} de {totalHabitos}</b></span>
+              <strong>{percentualHoje}%</strong>
+            </div>
+            <div className="track"><div style={{ width: percentualHoje + '%' }} /></div>
+          </div>
+        )}
+        <button className="btn primary" onClick={onAdd} disabled={busy}><Plus />Adicionar hábito</button>
       </div>
     </header>
   );

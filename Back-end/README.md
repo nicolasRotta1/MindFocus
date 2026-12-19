@@ -186,7 +186,7 @@ Authorization: Bearer <token>
 
 ## Dashboard (estatísticas globais)
 
-O dashboard e o cabeçalho usam o resumo de todos os hábitos do usuário, independentemente dos filtros. O campo `streakAtual` representa a maior sequência atual entre os hábitos. As rotas `/dashboard/usuario` e `/dashboard/overview` retornam o mesmo resumo.
+O painel Hoje e o gráfico usam o resumo de todos os hábitos do usuário, independentemente dos filtros. O campo `streakAtual` representa a maior sequência atual entre os hábitos. As rotas `/dashboard/usuario` e `/dashboard/overview` retornam o mesmo resumo.
 
 ```
 GET /api/habitos/dashboard/overview
@@ -222,17 +222,7 @@ Authorization: Bearer <token>
 
 O denominador é o total atual de hábitos da conta, inclusive nos dias sem registros. O banco agrupa as conclusões por data dentro do período. A sequência atual considera os dias consecutivos com meta atingida até hoje, mesmo que comece antes da semana ou do intervalo exibido.
 
-# Autorização / JWT
-
-Toda requisição autenticada deve enviar:
-
-```
-Authorization: Bearer <token>
-```
-
----
-
-# ⚠ Códigos de Resposta
+## Códigos de resposta
 
 | Código | Descrição                       |
 | ------ | ------------------------------- |
@@ -241,29 +231,31 @@ Authorization: Bearer <token>
 | 204    | Excluído sem corpo de resposta  |
 | 400    | Erro de requisição              |
 | 401    | Não autorizado (token inválido) |
+| 403    | Acesso negado                   |
 | 404    | Não encontrado                  |
 | 409    | Conflito de dados              |
+| 412    | Perfil alterado em outra sessão |
+| 428    | Revisão do perfil ausente       |
 | 500    | Erro interno                    |
 
 ---
 
-# Variáveis de Ambiente (Back-end)
+## Configuração local
 
-```
-DATABASE_URL=
-DATABASE_USERNAME=
-DATABASE_PASSWORD=
-JWT_SECRET=
-JWT_ISSUER=
-RABBITMQ_HOST=
-RABBITMQ_PORT=
-RABBITMQ_USERNAME=
-RABBITMQ_PASSWORD=
-```
+Os dois projetos compilam para Java 17. Para executar com o Maven Wrapper, use JDK 17 ou 21 e siga o [guia da raiz](../README.md#desenvolvimento-fora-dos-contêineres). Para o ambiente completo, o [Compose](../infra/docker-compose.yml) já injeta as variáveis nos dois serviços.
 
----
+Ao iniciar o Java diretamente, configure o ambiente de cada processo. O arquivo `infra/.env` é lido pelo Compose. O Maven não carrega esse arquivo automaticamente.
 
-# Notificações internas
+| Variáveis do Spring | Uso |
+| --- | --- |
+| `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Banco MySQL comum aos serviços. O padrão local aponta para `localhost:3306/mindfocus`. |
+| `SPRING_RABBITMQ_HOST`, `SPRING_RABBITMQ_PORT`, `SPRING_RABBITMQ_USERNAME`, `SPRING_RABBITMQ_PASSWORD` | Mesmo broker nas duas aplicações. O padrão local é `localhost:5672` no vhost `/`. O Compose publica AMQP em 5673 no host. |
+| `JWT_SECRET`, `JWT_ISSUER` | Defina uma chave aleatória comum aos dois serviços. O emissor padrão é `mindfocus-backend`. |
+| `JWT_EXPIRATION_HOURS` | Validade do token emitido pelo serviço de hábitos, 24 horas por padrão. |
+
+Use bancos e filas exclusivos para dados fictícios. Mantenha senhas e tokens fora dos arquivos versionados e das saídas de diagnóstico.
+
+## Notificações internas
 
 O JWT identifica a conta. A lista vem em ordem decrescente de criação. O campo `lida` indica se a pessoa já marcou o aviso. As novas mensagens são texto simples.
 
@@ -276,7 +268,7 @@ O JWT identifica a conta. A lista vem em ordem decrescente de criação. O campo
 
 Consultar ou marcar um aviso de outra conta retorna HTTP 403. Um ID inexistente retorna HTTP 404.
 
-# Integração com RabbitMQ
+## Integração com RabbitMQ
 
 Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/RabbitMQ/HabitoProducer.java) publica um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. A conclusão diária não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
 

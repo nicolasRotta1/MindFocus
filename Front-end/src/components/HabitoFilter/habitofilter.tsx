@@ -1,84 +1,50 @@
-import { X } from 'lucide-react';
+import { useState } from 'react';
+import { SlidersHorizontal } from 'lucide-react';
+import { frequencies, type HabitResponse } from '../../Services/habits';
 import './habitofilter.css';
-import type { HabitType, HabitFrequency, HabitStatus } from '../../Types';
 
-interface HabitoFilterProps {
-  tipo?: HabitType | '';
-  status?: HabitStatus | '';
-  frequencia?: HabitFrequency | '';
-  onTipoChange: (tipo: HabitType | '') => void;
-  onStatusChange: (status: HabitStatus | '') => void;
-  onFrequenciaChange: (frequencia: HabitFrequency | '') => void;
-  onClear: () => void;
+export type Filters = Partial<Pick<HabitResponse, 'tipo' | 'frequencia' | 'status'>>;
+
+interface Props {
+  value: Filters;
+  onChange: (filters: Filters) => void;
 }
 
-export default function HabitoFilter({
-  tipo = '',
-  status = '',
-  frequencia = '',
-  onTipoChange,
-  onStatusChange,
-  onFrequenciaChange,
-  onClear,
-}: HabitoFilterProps) {
-  const hasFilters = tipo || status || frequencia;
+export default function HabitoFilter({ value, onChange }: Props) {
+  const [expanded, setExpanded] = useState(false);
+  const count = Object.values(value).filter(Boolean).length;
+  const change = (key: keyof Filters, selection: string) => onChange({ ...value, [key]: selection || undefined });
 
   return (
-    <div className="mf-habito-filter">
-      <div className="mf-filter-header">
-        <h3 className="mf-filter-title">Filtrar Hábitos</h3>
-        {hasFilters && (
-          <button onClick={onClear} className="mf-filter-clear" title="Limpar filtros">
-            <X size={16} />
-            <span>Limpar</span>
-          </button>
-        )}
+    <div className="filters">
+      <div className="row">
+        <h2>Meus hábitos</h2>
+        <button aria-expanded={expanded} aria-controls="filters" onClick={() => setExpanded(!expanded)}>
+          <SlidersHorizontal />Filtros{count > 0 && ' (' + count + ')'}
+        </button>
       </div>
-
-      <div className="mf-filter-grid">
-        <div className="mf-filter-group">
-          <label htmlFor="filter-tipo" className="mf-filter-label">Tipo</label>
-          <select
-            id="filter-tipo"
-            className="mf-filter-select"
-            value={tipo}
-            onChange={(e) => onTipoChange(e.target.value as HabitType | '')}
-          >
-            <option value="">Todos os tipos</option>
-            <option value="SIM_NAO">Sim / Não</option>
-            <option value="QUANTITATIVO">Quantitativo</option>
-          </select>
-        </div>
-
-        <div className="mf-filter-group">
-          <label htmlFor="filter-status" className="mf-filter-label">Status</label>
-          <select
-            id="filter-status"
-            className="mf-filter-select"
-            value={status}
-            onChange={(e) => onStatusChange(e.target.value as HabitStatus | '')}
-          >
-            <option value="">Todos os status</option>
+      <div id="filters" hidden={!expanded}>
+        <label>Status
+          <select value={value.status ?? ''} onChange={event => change('status', event.target.value)}>
+            <option value="">Todos</option>
             <option value="PENDENTE">Pendente</option>
             <option value="CONCLUIDO">Concluído</option>
-            <option value="ATRASADO">Atrasado</option>
           </select>
-        </div>
-
-        <div className="mf-filter-group">
-          <label htmlFor="filter-frequencia" className="mf-filter-label">Frequência</label>
-          <select
-            id="filter-frequencia"
-            className="mf-filter-select"
-            value={frequencia}
-            onChange={(e) => onFrequenciaChange(e.target.value as HabitFrequency | '')}
-          >
-            <option value="">Todas as frequências</option>
-            <option value="DIARIO">Diário</option>
-            <option value="SEMANAL">Semanal</option>
-            <option value="MENSAL">Mensal</option>
+        </label>
+        <label>Tipo
+          <select value={value.tipo ?? ''} onChange={event => change('tipo', event.target.value)}>
+            <option value="">Todos</option>
+            <option value="SIM_NAO">Sim ou não</option>
+            <option value="QUANTITATIVO">Quantitativo</option>
           </select>
-        </div>
+        </label>
+        <label>Frequência
+          <select value={value.frequencia ?? ''} onChange={event => change('frequencia', event.target.value)}>
+            <option value="">Todas</option>
+            {Object.entries(frequencies).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select>
+        </label>
+        <button onClick={() => onChange({})}>Limpar</button>
       </div>
     </div>
   );

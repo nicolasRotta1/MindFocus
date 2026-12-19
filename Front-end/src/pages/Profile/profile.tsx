@@ -6,7 +6,7 @@ import { fetchCurrentUser, updateCurrentUser, deleteCurrentUser } from '../../Se
 import { errorMessage } from '../../config/api';
 import { useProfile } from '../../routes/useProfile';
 import './profile.css';
-import Sidebar from '../../components/SideBar/sidebar';
+import Navigation from '../../components/Navigation/Navigation';
 
 export default function Profile() {
   const navigate = useNavigate();
@@ -104,146 +104,144 @@ export default function Profile() {
   };
 
   return (
-    <div className="mf-app-root">
-      <Sidebar />
-      <div className="mf-main-content">
-        <main className="mf-main-padded">
-          <div className="profile-header">
-            <button className="profile-back" onClick={() => navigate('/dashboard')}>
-              <ArrowLeft size={20} />
-              <span>Voltar</span>
-            </button>
-            <h1>Meu Perfil</h1>
-          </div>
+    <>
+      <Navigation />
+      <main className="wrap profile">
+        <div className="profile-header">
+          <button className="profile-back" onClick={() => navigate('/dashboard')}>
+            <ArrowLeft size={20} />
+            <span>Voltar</span>
+          </button>
+          <h1>Meu perfil</h1>
+        </div>
 
-          <div className="profile-card">
-            {error && <div role="alert" className="profile-error">{error}</div>}
-            {success && <div role="status" className="profile-success">{success}</div>}
+        <div className="surface fields">
+          {error && <div role="alert" className="profile-error">{error}</div>}
+          {success && <div role="status" className="profile-success">{success}</div>}
 
-            {!isEditing ? (
-              // Visualização
-              <div className="profile-view">
-                <div className="profile-info-group">
+          {!isEditing ? (
+            // Visualização
+            <div className="profile-view">
+              <div className="profile-info-group">
+                <div className="profile-info-item">
+                  <small>Nome</small>
+                  <div className="profile-value">
+                    <User size={18} />
+                    <span>{usuario.nome}</span>
+                  </div>
+                </div>
+
+                {usuario.email && (
                   <div className="profile-info-item">
-                    <label>Nome</label>
+                    <small>E-mail</small>
                     <div className="profile-value">
-                      <User size={18} />
-                      <span>{usuario.nome}</span>
+                      <Mail size={18} />
+                      <span>{usuario.email}</span>
                     </div>
                   </div>
-
-                  {usuario.email && (
-                    <div className="profile-info-item">
-                      <label>Email</label>
-                      <div className="profile-value">
-                        <Mail size={18} />
-                        <span>{usuario.email}</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {usuario.telefone && (
-                    <div className="profile-info-item">
-                      <label>Telefone</label>
-                      <div className="profile-value">
-                        <Phone size={18} />
-                        <span>{usuario.telefone}</span>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="profile-actions">
-                  <button
-                    className="profile-btn profile-btn-primary"
-                    onClick={startEditing} disabled={isDeleting}
-                  >
-                    Editar Perfil
-                  </button>
-                  <button
-                    className="profile-btn profile-btn-danger"
-                    onClick={handleDelete}
-                    disabled={isDeleting}
-                  >
-                    <Trash2 size={18} />
-                    {isDeleting ? 'Deletando...' : 'Deletar Conta'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              // Edição
-              <form className="profile-form" onSubmit={handleSave}>
-                <div className="profile-form-group">
-                  <label htmlFor="nome">Nome</label>
-                  <input
-                    id="nome"
-                    type="text"
-                    name="nome"
-                    minLength={3}
-                    maxLength={80}
-                    value={formData.nome}
-                    onChange={handleChange}
-                    className="profile-input"
-                    required
-                  />
-                </div>
-
-                <div className="profile-form-group">
-                  <label htmlFor="email">Email</label>
-                  <input
-                    id="email"
-                    type="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    className="profile-input"
-                  />
-                </div>
-
-                <div className="profile-form-group">
-                  <label htmlFor="telefone">Telefone</label>
-                  <input
-                    id="telefone"
-                    type="tel"
-                    name="telefone"
-                    value={formData.telefone}
-                    onChange={handleChange}
-                    className="profile-input"
-                  />
-                </div>
-
-                <small>Informe pelo menos um contato. Use de 10 a 15 dígitos no telefone, com + opcional.</small>
-
-                {conflict && (
-                  <button type="button" className="profile-btn profile-btn-outline"
-                    onClick={reloadProfile} disabled={isSaving}>Recarregar perfil</button>
                 )}
-                <div className="profile-form-actions">
-                  <button
-                    type="button"
-                    className="profile-btn profile-btn-outline"
-                    onClick={() => {
-                      setIsEditing(false);
-                      setError('');
-                      setSuccess('');
-                    }}
-                    disabled={isSaving}
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    className="profile-btn profile-btn-primary"
-                    disabled={isSaving || conflict}
-                  >
-                    {isSaving ? 'Salvando...' : 'Salvar Alterações'}
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </main>
-      </div>
-    </div>
+
+                {usuario.telefone && (
+                  <div className="profile-info-item">
+                    <small>Telefone</small>
+                    <div className="profile-value">
+                      <Phone size={18} />
+                      <span>{usuario.telefone}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="row">
+                <button
+                  className="btn primary"
+                  onClick={startEditing} disabled={isDeleting}
+                >
+                  Editar Perfil
+                </button>
+                <button
+                  className="btn danger"
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                >
+                  <Trash2 size={18} />
+                  {isDeleting ? 'Deletando...' : 'Deletar Conta'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            // Edição
+            <form className="fields" onSubmit={handleSave}>
+              <div className="profile-form-group">
+                <label htmlFor="nome">Nome</label>
+                <input
+                  autoFocus id="nome"
+                  type="text"
+                  name="nome"
+                  minLength={3}
+                  maxLength={80}
+                  value={formData.nome}
+                  onChange={handleChange}
+                  className="profile-input"
+                  required
+                />
+              </div>
+
+              <div className="profile-form-group">
+                <label htmlFor="email">E-mail</label>
+                <input
+                  id="email"
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  className="profile-input"
+                />
+              </div>
+
+              <div className="profile-form-group">
+                <label htmlFor="telefone">Telefone</label>
+                <input
+                  id="telefone"
+                  type="tel"
+                  name="telefone"
+                  value={formData.telefone}
+                  onChange={handleChange}
+                  className="profile-input"
+                />
+              </div>
+
+              <small>Informe pelo menos um contato. Use de 10 a 15 dígitos no telefone, com + opcional.</small>
+
+              {conflict && (
+                <button type="button" className="btn"
+                  onClick={reloadProfile} disabled={isSaving}>Recarregar perfil</button>
+              )}
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setIsEditing(false);
+                    setError('');
+                    setSuccess('');
+                  }}
+                  disabled={isSaving}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn primary"
+                  disabled={isSaving || conflict}
+                >
+                  {isSaving ? 'Salvando...' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </main>
+    </>
   );
 }

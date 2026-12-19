@@ -1,59 +1,45 @@
+import { ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { calendarDate, fullDate } from '../../calendar';
+import type { DashboardUsuario } from '../../Services/habits';
+import type { ProgressHistoryItem } from '../../Services/HabitsService';
 import './progresssection.css';
 
-export default function ProgressSection({
-  completedDays = [false, false, false, false, false, false, false],
-  weeklyStats = [0, 0, 0, 0, 0, 0, 0],
-  monthProgress = 0,
-}: {
-  completedDays?: boolean[];
-  weeklyStats?: number[];
-  monthProgress?: number;
-}) {
-  const weekDays = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
+interface Props {
+  summary: DashboardUsuario;
+  days?: ProgressHistoryItem[];
+  retry: () => void;
+}
 
+const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'UTC' });
+
+export default function ProgressSection({ summary, days, retry }: Props) {
   return (
-    <section className="mf-progress">
-      <h3>Progresso Semanal</h3>
-
-      <div className="mf-streak-area">
-        <p className="mf-small">Streak de dias</p>
-        <div className="mf-streak-row">
-          {completedDays.map((c, i) => (
-            <div key={i} className="mf-streak-item">
-              <div className={`mf-streak-circle ${c ? 'done' : 'miss'}`}>{i + 1}</div>
-              <span className="mf-small">{weekDays[i]}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-    <div className="mf-weekly-chart">
-      <p className="mf-small">Hábitos concluídos na semana</p>
-      <div className="mf-bars-row">
-        {weeklyStats.map((v, i) => {
-        const max = Math.max(...weeklyStats, 1); 
-        const percent = Math.round((v / max) * 100);
+    <aside className="surface week">
+      <h2>Últimos 7 dias</h2>
+      <p>Percentual de hábitos concluídos</p>
+      {days ? (
+        <div className="bars">
+          {days.map(({ data, progresso }) => {
+            const date = calendarDate(data);
             return (
-              <div key={i} className="mf-bar-col">
-                <div className="mf-bar-bg">
-                  <div className="mf-bar-fill" style={{ height: `${percent}%` }} />
-                </div>
-                <span className="mf-small">{weekDays[i]}</span>
+              <div key={data} title={fullDate.format(date)} aria-label={fullDate.format(date) + ', ' + progresso + '%'} role="img">
+                <b>{progresso}%</b>
+                <div className="column"><div style={{ height: progresso + '%' }} /></div>
+                {weekday.format(date).replace('.', '')}
               </div>
             );
           })}
         </div>
-      </div>
-
-      <div className="mf-month-progress">
-        <div className="mf-month-row">
-          <span className="mf-small">Progresso geral do mês</span>
-          <span className="mf-month-percent">{monthProgress}%</span>
-        </div>
-        <div className="mf-month-bar">
-          <div className="mf-month-fill" style={{ width: `${monthProgress}%` }} />
-        </div>
-      </div>
-    </section>
+      ) : (
+        <>
+          <p role="alert">Não foi possível carregar o gráfico.</p>
+          <button onClick={retry}>Tentar novamente</button>
+        </>
+      )}
+      <div className="row">Maior sequência atual <strong>{summary.streakAtual} {summary.streakAtual === 1 ? 'dia' : 'dias'}</strong></div>
+      <div className="row">Conclusões desde segunda <strong>{summary.concluidosSemana}</strong></div>
+      <Link to="/rotina">Ver rotina <ArrowRight /></Link>
+    </aside>
   );
 }

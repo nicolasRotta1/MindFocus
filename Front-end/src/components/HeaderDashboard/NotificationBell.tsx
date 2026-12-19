@@ -61,7 +61,7 @@ export default function NotificationBell({ revision }: { revision: number }) {
           trigger.current?.focus();
         }
       }}>
-      <button type="button" ref={trigger} className="mf-icon-notif" aria-label="Notificações"
+      <button type="button" ref={trigger} className="icon mf-icon-notif" aria-label="Notificações"
         aria-expanded={open} aria-describedby="notification-count"
         onClick={() => { setLoading(!open); setOpen(!open); }}>
         <Bell size={18} />

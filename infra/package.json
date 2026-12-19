@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node tests/flows.mjs",
+    "test:demo": "node tests/demo.mjs",
     "test:migrations": "node tests/migrations.mjs"
   },
   "devDependencies": {

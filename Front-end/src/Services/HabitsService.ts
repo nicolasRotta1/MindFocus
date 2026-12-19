@@ -1,5 +1,5 @@
-﻿import api, { API_ENDPOINTS } from '../config/api';
-import type { HabitRequest, HabitResponse, DashboardUsuario, HabitType, HabitFrequency, HabitStatus } from '../Types';
+import api, { API_ENDPOINTS } from '../config/api';
+import type { HabitRequest, HabitResponse, DashboardUsuario, HabitType } from './habits';
 
 export interface ProgressHistoryItem {
   data: string;
@@ -10,25 +10,8 @@ export interface ProgressHistoryItem {
   unidade?: string;
 }
 
-export interface HabitFilters {
-  tipo?: HabitType | '';
-  status?: HabitStatus | '';
-  frequencia?: HabitFrequency | '';
-  nome?: string;
-}
-
-export const getHabits = async (filters?: HabitFilters): Promise<HabitResponse[]> => {
-  const params = new URLSearchParams();
-  
-  if (filters?.tipo) params.append('tipo', filters.tipo);
-  if (filters?.status) params.append('status', filters.status);
-  if (filters?.frequencia) params.append('frequencia', filters.frequencia);
-  if (filters?.nome) params.append('nome', filters.nome);
-  
-  const queryString = params.toString();
-  const url = queryString ? `${API_ENDPOINTS.HABITO.BASE}?${queryString}` : API_ENDPOINTS.HABITO.BASE;
-  
-  const { data } = await api.get(url);
+export const getHabits = async (): Promise<HabitResponse[]> => {
+  const { data } = await api.get(API_ENDPOINTS.HABITO.BASE);
   return data;
 };
 
@@ -77,18 +60,8 @@ export const getHabitById = async (id: number | string): Promise<HabitResponse> 
   return data;
 };
 
-export const getHabitHistory = async (id: number | string, de: string, ate: string): Promise<string[]> => {
-  const { data } = await api.get(API_ENDPOINTS.HABITO.HISTORY(id, de, ate));
-  return data?.datasConcluidas ?? [];
-};
-
 export const getDashboardUsuario = async (): Promise<DashboardUsuario> => {
   const { data } = await api.get(API_ENDPOINTS.HABITO.DASHBOARD_USER);
-  return data;
-};
-
-export const getDashboardOverview = async (): Promise<DashboardUsuario> => {
-  const { data } = await api.get(API_ENDPOINTS.HABITO.OVERVIEW);
   return data;
 };
 

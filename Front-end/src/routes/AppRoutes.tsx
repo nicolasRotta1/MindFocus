@@ -1,13 +1,18 @@
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import Login from '../pages/Login/Login';
+import Access from '../pages/Access/Access';
 import Dashboard from '../pages/Dashboard/dashboard';
 import LandingPage from '../pages/LandingPage/landingPage';
-import Cadastro from '../pages/Cadastro/cadastro';
 import Profile from '../pages/Profile/profile';
 import HabitHistory from '../pages/HabitHistory/habithistory';
 import { fetchCurrentUser, logout, type ProfileData } from '../Services/Auth';
 import { useToken } from '../Services/session';
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+  return null;
+}
 
 function PrivateRoutes() {
   const token = useToken();
@@ -47,16 +52,17 @@ function PublicRoutes() {
 export default function AppRoutes() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Routes>
         <Route element={<PublicRoutes />}>
           <Route path="/" element={<LandingPage />} />
           <Route path="/landingPage" element={<LandingPage />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/cadastro" element={<Cadastro />} />
+          <Route path="/login" element={<Access key="login" />} />
+          <Route path="/cadastro" element={<Access key="signup" signup />} />
         </Route>
         <Route element={<PrivateRoutes />}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/meus-habitos" element={<Dashboard />} />
+          <Route path="/meus-habitos" element={<Navigate to="/dashboard" replace />} />
           <Route path="/rotina" element={<HabitHistory />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/habits/:id/history" element={<HabitHistory />} />
