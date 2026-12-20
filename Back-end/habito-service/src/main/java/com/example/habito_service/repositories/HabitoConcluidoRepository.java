@@ -26,9 +26,7 @@ public interface HabitoConcluidoRepository extends Repository<HabitoConcluido, U
     List<RegistroHoje> registrosHoje(UUID usuarioId, LocalDate hoje);
 
     // Equivalente a HabitoConcluido.atingiuMeta(), usando a configuração salva no dia.
-    String META_ATINGIDA = """
-            and (r.tipo = SIM_NAO or (r.metaValor > 0 and r.valor >= r.metaValor))
-            """;
+    String META_ATINGIDA = "(r.tipo = SIM_NAO or (r.metaValor > 0 and r.valor >= r.metaValor))";
 
     interface TotaisHabito {
         UUID getHabitoId();
@@ -55,21 +53,23 @@ public interface HabitoConcluidoRepository extends Repository<HabitoConcluido, U
                        row_number() over (partition by r.habito.id order by r.date desc) as posicao
                 from HabitoConcluido r join r.habito h
                 where h.usuario.id = :usuarioId
-            """ + META_ATINGIDA + """
+            """ + " and " + META_ATINGIDA + "\n" + """
             ) d group by d.habitoId
             """)
     List<TotaisHabito> totaisPorHabito(UUID usuarioId, LocalDate hoje, LocalDate segunda, LocalDate domingo);
 
     interface TotalDia {
         LocalDate getDia();
-        int getTotal();
+        int getConcluidos();
+        int getComProgresso();
     }
 
-    @Query("""
-            select r.date as dia, count(r) as total
+    @Query("select r.date as dia, sum(case when " + META_ATINGIDA + " then 1 else 0 end) as concluidos, " + """
+            sum(case when r.tipo = SIM_NAO or r.valor > 0 then 1 else 0 end) as comProgresso
             from HabitoConcluido r
             where r.habito.usuario.id = :usuarioId and r.date between :inicio and :fim
               and r.date >= cast(r.habito.criadoEm as LocalDate)
-            """ + META_ATINGIDA + " group by r.date")
+            group by r.date
+            """)
     List<TotalDia> totaisPorDia(UUID usuarioId, LocalDate inicio, LocalDate fim);
 }

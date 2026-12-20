@@ -181,6 +181,7 @@ export default function Profile() {
                   minLength={3}
                   maxLength={80}
                   value={formData.nome}
+                  disabled={isSaving}
                   onChange={handleChange}
                   className="profile-input"
                   required
@@ -194,6 +195,7 @@ export default function Profile() {
                   type="email"
                   name="email"
                   value={formData.email}
+                  disabled={isSaving}
                   onChange={handleChange}
                   className="profile-input"
                 />
@@ -206,6 +208,7 @@ export default function Profile() {
                   type="tel"
                   name="telefone"
                   value={formData.telefone}
+                  disabled={isSaving}
                   onChange={handleChange}
                   className="profile-input"
                 />

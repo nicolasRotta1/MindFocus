@@ -15,7 +15,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.habito_service.dto.HabitoStats;
+import com.example.habito_service.dto.ProgressHistoryDTO;
 import com.example.habito_service.services.HabitoConcluidoService;
+import com.example.habito_service.services.HabitoConcluidoService.Historico;
+import com.example.habito_service.services.HabitoConcluidoService.ResumoDia;
 
 @RestController
 @RequestMapping("/api/habitos")
@@ -75,7 +78,7 @@ public class HabitoConcluidoController {
     }
 
     @GetMapping("/{habitoId}/historico-progresso")
-    public ResponseEntity<?> historicoProgresso(
+    public Historico<ProgressHistoryDTO> historicoProgresso(
             @PathVariable UUID habitoId,
             @RequestParam String de,
             @RequestParam String ate) {
@@ -83,12 +86,7 @@ public class HabitoConcluidoController {
         LocalDate inicio = LocalDate.parse(de);
         LocalDate fim = LocalDate.parse(ate);
 
-        var progressHistory = concluidoService.getProgressHistory(habitoId, inicio, fim);
-        return ResponseEntity.ok(Map.of(
-                "habitoId", habitoId,
-                "periodo", Map.of("de", de, "ate", ate),
-                "historico", progressHistory
-        ));
+        return concluidoService.getProgressHistory(habitoId, inicio, fim);
     }
 
     @GetMapping({"/dashboard/usuario", "/dashboard/overview"})
@@ -97,7 +95,7 @@ public class HabitoConcluidoController {
     }
 
     @GetMapping("/dashboard/historico")
-    public HabitoConcluidoService.Historico dashboardHistorico(
+    public Historico<ResumoDia> dashboardHistorico(
             @RequestParam(required = false) String de, @RequestParam(required = false) String ate) {
         return concluidoService.historicoDashboard(de == null ? null : LocalDate.parse(de),
                 ate == null ? null : LocalDate.parse(ate));

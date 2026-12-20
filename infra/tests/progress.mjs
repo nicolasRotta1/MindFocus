@@ -61,7 +61,7 @@ export async function checkDailyProgress(database, api, token) {
     assert.equal(summary.streakAtual, count)
     assert.equal(summary.percentualHoje, count * 50)
     const history = await api('/habitos/dashboard/historico' + range, token)
-    assert.deepEqual(history.historico, [{ data: date, concluidos: count, totalHabitos: 2, percentual: count * 50 }])
+    assert.deepEqual(history.historico, [{ data: date, concluidos: count, totalHabitos: 2, percentual: count * 50, comProgresso: Number(valor > 0) }])
   }
 
   await check(4, 40, false)
@@ -100,9 +100,10 @@ export async function checkCorrection(page, database, api, token) {
     const response = page.waitForResponse(r => r.request().method() === 'POST' &&
       new URL(r.url()).pathname === '/api' + path + '/concluir')
     await card.getByRole('button', { name: 'Confirmar' }).dblclick()
-    await card.getByRole('button', { name: 'Corrigir progresso' }).waitFor()
+    const result = await response
+    if (result.ok()) await card.getByRole('button', { name: 'Corrigir progresso' }).waitFor()
     assert.deepEqual(requests.splice(0), ['/api' + path + '/concluir'])
-    return response
+    return result
   }
 
   assert.equal((await save(3, true)).status(), 200)
@@ -116,6 +117,8 @@ export async function checkCorrection(page, database, api, token) {
   try {
     assert.ok(!(await save(3)).ok())
     await page.getByRole('alert').waitFor()
+    await card.locator('input[name=valor]:enabled').waitFor()
+    assert.equal(await card.getByRole('spinbutton').inputValue(), '3')
   } finally {
     await database.query('DROP TRIGGER mindfocus_test.falha_progresso')
     page.off('request', track)
@@ -185,6 +188,8 @@ export async function checkChanges(page, database, api, token, habit) {
   await button('Confirmar').click()
   await page.getByRole('alert').filter({ hasText: 'O hábito ou o dia mudou' }).waitFor()
   await card.getByText('/ 180 minutos').waitFor()
+  await card.getByText(/rascunho anterior era 2 horas/).waitFor()
+  assert.equal(await button('Confirmar').count(), 0)
   assert.deepEqual(await read(), changed)
   await api(path + '/desconcluir', token, {}, 'POST', 412, empty.revisao)
   await api(path, token, undefined, 'DELETE', 412, empty.revisao)

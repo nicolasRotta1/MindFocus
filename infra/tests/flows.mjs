@@ -525,7 +525,7 @@ async function benchmark(page, frontend, database) {
       await page.fill('#startDate', start.toISOString().slice(0, 10))
       const { historico } = await (await response).json()
       assert.equal(historico.length, days)
-      assert.deepEqual(historico.at(-1), { data: end, concluidos: 1, totalHabitos: 50, percentual: 2 })
+      assert.deepEqual(historico.at(-1), { data: end, concluidos: 1, totalHabitos: 50, percentual: 2, comProgresso: 1 })
       assert.ok(historico.slice(0, -1).every(day => day.totalHabitos === 0 && day.concluidos === 0))
     })
     const path = '/api/habitos/dashboard/historico'

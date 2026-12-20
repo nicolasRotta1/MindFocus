@@ -31,6 +31,52 @@ async function changePeriod(page, endpoint) {
   }
 }
 
+// Simular a véspera nos dois históricos. A primeira consulta usa o dia anterior da API.
+async function checkHistoryRollover(context, frontend, id, today) {
+  const tab = await context.browser().newPage({ storageState: await context.storageState(),
+    timezoneId: process.argv.includes('--local') ? 'UTC' : 'America/Sao_Paulo' })
+  const before = days => new Date(Date.parse(today) - days * 86400000).toISOString().slice(0, 10)
+  let yesterday = true
+  try {
+    await tab.route('**/api/habitos/**', async route => {
+      if (!yesterday) return route.continue()
+      const url = new URL(route.request().url())
+      if (url.pathname.endsWith('/dashboard/historico') && !url.search) {
+        url.searchParams.set('de', before(31))
+        url.searchParams.set('ate', before(1))
+      }
+      const response = await route.fetch({ url: url.href })
+      await route.fulfill({ response, json: {
+        ...await response.json(), dataConsulta: before(1), msAteProximoDia: 60000,
+      } })
+    })
+    for (const path of ['/rotina', '/habits/' + id + '/history']) {
+      yesterday = true
+      const now = Date.now()
+      await tab.clock.setFixedTime(now)
+      await tab.goto(frontend + path)
+      await tab.locator('.history-stats').waitFor()
+      assert.equal(await tab.inputValue('#endDate'), before(1))
+      // Manter o intervalo personalizado no histórico individual e mover o padrão na Rotina.
+      const fixed = path !== '/rotina'
+      if (fixed) {
+        await tab.fill('#endDate', before(2))
+        await tab.getByTitle(before(2) + ': 0%').waitFor()
+        await tab.locator('.history-day').nth(29).waitFor()
+      }
+      yesterday = false
+      await tab.clock.setFixedTime(now + 61000)
+      await tab.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+      await tab.locator('#endDate[max="' + today + '"]').waitFor()
+      await tab.locator('.history-stats').waitFor()
+      assert.equal(await tab.inputValue('#endDate'), fixed ? before(2) : today)
+      assert.equal(await tab.inputValue('#startDate'), fixed ? before(31) : before(30))
+    }
+  } finally {
+    await tab.close()
+  }
+}
+
 export async function checkCalendar(page, frontend, database, api, token) {
   const nome = 'Estudar'
   const { id, dataConsulta } = await api('/habitos', token, {
@@ -61,16 +107,20 @@ export async function checkCalendar(page, frontend, database, api, token) {
     }
   }
   const range = '?de=2024-12-31&ate=2025-01-01'
-  const { historico } = await api(path + '/historico-progresso' + range, token)
-  assert.deepEqual(historico, [
+  const individual = await api(path + '/historico-progresso' + range, token)
+  assert.deepEqual(individual.historico, [
     { data: '2024-12-31', previsto: true, frequencia: 'DIARIO', valor: 4, progresso: 40, tipo: 'QUANTITATIVO', metaValor: 10, unidade: 'páginas' },
     { data: '2025-01-01', previsto: true, frequencia: 'DIARIO', valor: 20, progresso: 100, tipo: 'QUANTITATIVO', metaValor: 20, unidade: 'minutos' },
   ])
   assert.deepEqual((await api(path + '/stats', token)).historico, ['2025-01-01'])
   const totals = await api('/habitos/dashboard/historico' + range, token)
+  for (const history of [individual, totals]) {
+    assert.equal(history.dataConsulta, dataConsulta)
+    assert.ok(history.msAteProximoDia > 0)
+  }
   assert.deepEqual(totals.historico, [
-    { data: '2024-12-31', concluidos: 0, totalHabitos: 1, percentual: 0 },
-    { data: '2025-01-01', concluidos: 1, totalHabitos: 1, percentual: 100 },
+    { data: '2024-12-31', concluidos: 0, totalHabitos: 1, percentual: 0, comProgresso: 1 },
+    { data: '2025-01-01', concluidos: 1, totalHabitos: 1, percentual: 100, comProgresso: 1 },
   ])
 
   await page.goto(frontend + '/dashboard')
@@ -98,11 +148,14 @@ export async function checkCalendar(page, frontend, database, api, token) {
   await page.getByTitle('2025-01-01: 100%').waitFor()
   await page.fill('#startDate', '2024-12-30')
   await page.getByTitle('2024-12-30: sem meta').waitFor()
+  assert.equal(await page.locator('.history-stats strong').nth(1).textContent(), '2')
+  await page.getByText(/Progresso parcial/).waitFor()
   assert.equal(await page.locator('.history-stats strong').last().textContent(), '50%')
   await page.fill('#startDate', '2024-12-31')
   await page.getByTitle('2025-01-01: 100%').waitFor()
   await changePeriod(page, '/dashboard/historico')
   console.log('Intervalos inválidos e respostas fora de ordem nos dois históricos OK')
+  await checkHistoryRollover(page.context(), frontend, id, dataConsulta)
   await api(path, token, undefined, 'DELETE', 204, await revision())
   console.log('Histórico preservado na API, MySQL e Chrome na virada do ano em', await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone))
 }

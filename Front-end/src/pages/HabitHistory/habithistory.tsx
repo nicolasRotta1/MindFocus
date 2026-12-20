@@ -5,6 +5,7 @@ import { getHabitProgressHistory, getDashboardHistory, getHabitById } from '../.
 import { frequencies } from '../../Services/habits';
 import type { ProgressHistoryItem } from '../../Services/HabitsService';
 import { addDays, calendarDate, fullDate, monthTitle } from '../../calendar';
+import { useDayRollover } from '../../useDayRollover';
 import './habithistory.css';
 import Navigation from '../../components/Navigation/Navigation';
 
@@ -17,8 +18,9 @@ export default function HabitHistory() {
 
 function History({ id }: { id?: string }) {
   const navigate = useNavigate();
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
+  const [start, setStart] = useState<string>();
+  const [end, setEnd] = useState<string>();
+  const [nextDay, setNextDay] = useState<number>();
   const [initialized, setInitialized] = useState(false);
   const [name, setName] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -26,6 +28,18 @@ function History({ id }: { id?: string }) {
   const [created, setCreated] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<{ range: string; days: ProgressHistoryItem[] }>();
+
+  // A janela inicial acompanha hoje. Um intervalo escolhido manualmente fica fixo.
+  const startDate = start ?? (today ? addDays(today, -30) : '');
+  const endDate = end ?? today;
+
+  useDayRollover(nextDay, () => {
+    setNextDay(undefined);
+    setInitialized(false);
+    setResult(undefined);
+    setError('');
+    setAttempt(n => n + 1);
+  });
 
   useEffect(() => {
     let active = true;
@@ -35,16 +49,13 @@ function History({ id }: { id?: string }) {
         if (!active) return;
         setName(habit.nome);
         setCreated(habit.criadoEm.slice(0, 10));
-        setStartDate(addDays(habit.dataConsulta, -30));
-        setEndDate(habit.dataConsulta);
         setToday(habit.dataConsulta);
       } else {
-        const { de, ate, days } = await getDashboardHistory();
+        const history = await getDashboardHistory();
         if (!active) return;
-        setStartDate(de);
-        setEndDate(ate);
-        setToday(ate);
-        setResult({ range: de + '/' + ate, days });
+        setToday(history.today);
+        setNextDay(history.nextDay);
+        setResult({ range: history.de + '/' + history.ate, days: history.days });
       }
       setInitialized(true);
     };
@@ -60,17 +71,19 @@ function History({ id }: { id?: string }) {
   const tooLong = Boolean(from && endDate &&
     (calendarDate(endDate).getTime() - calendarDate(from).getTime()) / 86_400_000 >= maxHistoryDays);
   const future = Boolean(today && endDate > today);
-  const canLoad = Boolean(from && endDate && from <= endDate && !tooLong && !future);
+  const canLoad = Boolean(initialized && from && endDate && from <= endDate && !tooLong && !future);
 
   useEffect(() => {
     if (error || !canLoad || result?.range === range) return;
     let active = true;
     const request = id
       ? getHabitProgressHistory(id, from, endDate)
-      : getDashboardHistory({ de: from, ate: endDate }).then(data => data.days);
-    request.then(days => {
+      : getDashboardHistory({ de: from, ate: endDate });
+    request.then(history => {
       if (!active) return;
-      setResult({ range, days });
+      setToday(history.today);
+      setNextDay(history.nextDay);
+      setResult({ range, days: history.days });
       setError('');
     }).catch(() => {
       if (!active) return;
@@ -90,7 +103,7 @@ function History({ id }: { id?: string }) {
   }
   const scheduled = history.filter(h => h.previsto);
   const completedCount = scheduled.filter(h => h.progresso === 100).length;
-  const totalWithProgress = scheduled.filter(h => h.progresso > 0 || (h.valor ?? 0) > 0 || (h.concluidos ?? 0) > 0).length;
+  const totalWithProgress = scheduled.filter(h => h.progresso > 0 || (h.valor ?? 0) > 0 || (h.comProgresso ?? 0) > 0).length;
   const rate = scheduled.length ? Math.floor(completedCount * 100 / scheduled.length) + '%' : '—';
 
   const loading = !error && (!initialized || canLoad && result?.range !== range);
@@ -116,11 +129,11 @@ function History({ id }: { id?: string }) {
             <div className="history-filters">
               <label>De
                 <input id="startDate" type="date" max={today} value={startDate}
-                  onChange={e => { setError(''); setStartDate(e.target.value); }} />
+                  onChange={e => { setError(''); setStart(e.target.value); setEnd(endDate); }} />
               </label>
               <label>Até
                 <input id="endDate" type="date" max={today} value={endDate}
-                  onChange={e => { setError(''); setEndDate(e.target.value); }} />
+                  onChange={e => { setError(''); setStart(startDate); setEnd(e.target.value); }} />
               </label>
             </div>
           )}
@@ -180,6 +193,7 @@ function History({ id }: { id?: string }) {
                       {item.frequencia && item.frequencia !== 'DIARIO' && frequencies[item.frequencia] + ' · '}
                       {item.progresso}%
                       {item.totalHabitos != null && ' (' + item.concluidos + '/' + item.totalHabitos + ')'}
+                      {item.comProgresso != null && item.comProgresso > (item.concluidos ?? 0) && ' · Progresso parcial'}
                       {item.tipo === 'QUANTITATIVO' && ' (' + (item.valor ?? 0) + '/' + item.metaValor + (item.unidade ? ' ' + item.unidade : '') + ')'}
                     </strong>
                   </div>

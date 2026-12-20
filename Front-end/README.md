@@ -43,21 +43,25 @@ VITE_NOTIFICATION_BASE_URL=http://localhost:8090
 
 O painel libera os cartões assim que recebe a lista e o resumo. Se o gráfico falhar, **Tentar novamente** busca apenas os sete dias do gráfico.
 
-O resumo informa o tempo até a virada no fuso do serviço. O painel atualiza os cartões, os totais e o gráfico à meia-noite ou ao retomar a aba depois desse horário. Voltar à aba no mesmo dia mantém os dados e o formulário. Na virada, a edição de um hábito existente é fechada porque a revisão expirou. O formulário de criação permanece aberto.
+Hoje, Rotina e o histórico individual se atualizam à meia-noite no fuso da API ou ao retomar a aba depois desse horário. Se o dia mudar durante a edição de um hábito, o formulário mantém o rascunho e bloqueia o envio. Quando a configuração original permanece igual, use **Revisar para hoje** e confira os campos antes de salvar. Se a configuração mudou, reabra o cartão atualizado. O formulário de criação permanece aberto.
 
 Em **Registrar progresso**, informe o total do dia, da semana ou do mês. Por exemplo, se você já registrou 4 páginas nesta semana e leu mais 3, use **Corrigir progresso** e informe 7. **Desregistrar** remove o total do período em aberto. Para hábitos de sim ou não, use **Concluir** e **Desconcluir** uma vez por período.
 
 O registro diário reinicia à meia-noite, o semanal na segunda-feira e o mensal no dia 1, no fuso da API. O cartão indica até quando vale a meta semanal ou mensal.
 
-A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/README.md#registro-por-período). Se a gravação falhar, o dashboard mostra o erro e tenta recarregar os dados salvos.
+A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/README.md#registro-por-período). Se a gravação falhar, o painel mostra o erro e tenta recarregar os dados salvos. O total digitado permanece editável enquanto a revisão continuar válida.
+
+Os campos ficam bloqueados durante o envio. As chamadas têm limite padrão de 15 segundos. Se a resposta demorar demais, confira se a alteração foi salva antes de repetir. Os rascunhos ficam apenas na tela atual e se perdem ao recarregar a página.
 
 Editar o nome ou a meta na mesma unidade mantém o valor registrado. Metas positivas aceitam casas decimais. Trocar a frequência inicia outra sequência hoje e leva o registro atual para o novo período. Se houver registro, trocar o tipo ou a unidade exige marcar a opção de remoção antes de salvar. Os períodos encerrados permanecem no histórico.
 
-O cartão envia a [revisão do hábito](../Back-end/README.md#revisão-do-hábito) exibido. Se outra aba salvar primeiro ou o dia mudar, o painel avisa, fecha a edição desatualizada e busca os dados atuais. Confira o cartão antes de informar o valor novamente.
+O cartão envia a [revisão do hábito](../Back-end/README.md#revisão-do-hábito) exibido. Se a API rejeitar uma revisão antiga, o painel avisa e busca os dados atuais. Um total digitado na revisão anterior fica apenas para consulta enquanto o hábito continuar quantitativo. Confira o cartão antes de informar o valor novamente.
 
 ## Histórico
 
-Em **Ver Histórico**, a taxa mostra a parcela de metas atingidas no intervalo selecionado. A contagem começa na criação do hábito. Em **Rotina**, cada data mostra quantas metas previstas foram atingidas. A taxa divide os dias com todas as metas atingidas pelo número de dias com metas. A rotina abre nos últimos 31 dias.
+Em **Ver Histórico**, a taxa mostra a parcela de metas atingidas no intervalo selecionado. A contagem começa na criação do hábito. Em **Rotina**, cada data mostra quantas metas previstas foram atingidas. A taxa divide os dias com todas as metas atingidas pelo número de dias com metas. **Dias com progresso** inclui dias com algum hábito de sim ou não concluído ou com um valor positivo em uma meta quantitativa, mesmo abaixo da meta. Registrar zero mantém o dia sem progresso se nenhuma outra meta avançou.
+
+A rotina abre nos últimos 31 dias. O intervalo padrão acompanha a mudança de dia. Se você ajustar uma das datas em qualquer histórico, as duas permanecem fixas e o limite de datas disponíveis acompanha o dia da API.
 
 Uma meta semanal aparece no domingo e uma mensal no último dia do mês. Enquanto estiverem em andamento, as duas aparecem só na data de hoje. Dias sem meta ficam fora das taxas. Um traço indica que o intervalo inteiro ficou sem meta. Excluir um hábito remove seus registros da rotina.
 

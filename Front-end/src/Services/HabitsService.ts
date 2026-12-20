@@ -8,6 +8,7 @@ export interface ProgressHistoryItem {
   frequencia?: HabitFrequency;
   totalHabitos?: number;
   concluidos?: number;
+  comProgresso?: number;
   valor?: number;
   tipo?: HabitType;
   metaValor?: number;
@@ -76,21 +77,37 @@ export const getDashboardUsuario = async (): Promise<DashboardUsuario> => {
   return data;
 };
 
-export const getHabitProgressHistory = async (id: number | string, de: string, ate: string): Promise<ProgressHistoryItem[]> => {
-  const { data } = await api.get(API_ENDPOINTS.HABITO.HISTORY_PROGRESS(id, de, ate));
-  return data?.historico ?? [];
+interface HistoryResponse<T> {
+  dataConsulta: string;
+  msAteProximoDia: number;
+  periodo: { de: string; ate: string };
+  historico: T[];
+}
+
+interface RoutineDay {
+  data: string;
+  percentual: number;
+  totalHabitos: number;
+  concluidos: number;
+  comProgresso: number;
+}
+
+function historyDates(data: HistoryResponse<unknown>) {
+  return { ...data.periodo, today: data.dataConsulta, nextDay: Date.now() + data.msAteProximoDia };
+}
+
+export const getHabitProgressHistory = async (id: number | string, de: string, ate: string) => {
+  const { data } = await api.get<HistoryResponse<ProgressHistoryItem>>(API_ENDPOINTS.HABITO.HISTORY_PROGRESS(id, de, ate));
+  return { ...historyDates(data), days: data.historico };
 };
 
 export const getDashboardHistory = async (params?: { de: string; ate: string }) => {
-  const { data } = await api.get<{
-    periodo: { de: string; ate: string };
-    historico: { data: string; percentual: number; totalHabitos: number; concluidos: number }[];
-  }>('/api/habitos/dashboard/historico', { params });
+  const { data } = await api.get<HistoryResponse<RoutineDay>>('/api/habitos/dashboard/historico', { params });
   return {
-    ...data.periodo,
+    ...historyDates(data),
     days: data.historico.map((d): ProgressHistoryItem => ({
       data: d.data, progresso: d.percentual, previsto: d.totalHabitos > 0,
-      totalHabitos: d.totalHabitos, concluidos: d.concluidos,
+      totalHabitos: d.totalHabitos, concluidos: d.concluidos, comProgresso: d.comProgresso,
     })),
   };
 };

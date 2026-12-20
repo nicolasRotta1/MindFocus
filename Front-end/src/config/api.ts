@@ -30,6 +30,7 @@ export const API_ENDPOINTS = {
 
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
   },
@@ -66,6 +67,11 @@ interface ApiError {
 
 export function errorMessage(error: unknown, fallback: string) {
   if (!axios.isAxiosError<ApiError>(error)) return fallback;
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+    return error.config?.method === 'get'
+      ? 'O servidor demorou para responder. Tente novamente.'
+      : 'O servidor demorou para responder. Confira se a alteração foi salva antes de repetir.';
+  }
   if (!error.response) return 'Falha de conexão. Tente novamente.';
   const { data, status } = error.response;
   if (status >= 500) return 'Serviço temporariamente indisponível. Tente novamente.';

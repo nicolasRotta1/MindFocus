@@ -187,6 +187,8 @@ Authorization: Bearer <token>
 
 ## Histórico de conclusão por período
 
+Os históricos de progresso e do dashboard incluem `dataConsulta` e `msAteProximoDia` na raiz da resposta. Esses campos indicam a data atual do serviço e o tempo até a próxima meia-noite, inclusive ao consultar um intervalo passado.
+
 Os históricos de conclusão, progresso e dashboard aceitam datas ISO `AAAA-MM-DD` desde o ano 1000 até hoje no fuso do serviço. O período inclui as duas datas. A API retorna HTTP 400 para datas inválidas, ausência de uma das datas, intervalos invertidos ou consultas com mais de 3.660 dias. Para períodos maiores, divida a consulta em intervalos menores.
 
 ```
@@ -246,14 +248,16 @@ Authorization: Bearer <token>
 
 ```json
 {
+  "dataConsulta": "2026-12-18",
+  "msAteProximoDia": 43200000,
   "periodo": { "de": "2026-12-18", "ate": "2026-12-18" },
   "historico": [
-    { "data": "2026-12-18", "concluidos": 1, "totalHabitos": 2, "percentual": 50 }
+    { "data": "2026-12-18", "concluidos": 1, "totalHabitos": 2, "percentual": 50, "comProgresso": 2 }
   ]
 }
 ```
 
-Em cada data, `totalHabitos` conta somente hábitos da conta com meta prevista naquele dia, a partir da criação. `concluidos` conta as metas atingidas entre elas. O percentual usa divisão inteira. Quando não há metas, os três campos valem zero e a interface exclui a data do cálculo da taxa. A rotina considera completo o dia com pelo menos uma meta e todas atingidas.
+Em cada data, `totalHabitos` conta somente hábitos da conta com meta prevista naquele dia, a partir da criação. `concluidos` conta as metas atingidas. `comProgresso` inclui os registros de sim ou não e os quantitativos com valor maior que zero, mesmo abaixo da meta. No exemplo, uma meta foi atingida e a outra teve progresso parcial. O percentual usa a divisão inteira de `100 × concluidos` por `totalHabitos`. Quando não há metas, os quatro campos valem zero e a interface exclui a data do cálculo da taxa. A rotina considera completo o dia com pelo menos uma meta e todas atingidas.
 
 ## Códigos de resposta
 

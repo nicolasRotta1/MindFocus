@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sprout } from 'lucide-react';
+import { useDayRollover } from '../../useDayRollover';
 import {
   getHabits, deleteHabit, getDashboardUsuario,
 } from '../../Services/HabitsService';
@@ -51,49 +52,35 @@ export default function Dashboard() {
     return () => { active = false; };
   }, [revision]);
 
-  const refresh = useCallback(() => {
+  const refresh = () => {
     setBusy(true);
     setFailed(false);
     setRevision(current => current + 1);
-  }, []);
+  };
 
-  const nextDay = data?.nextDay;
-  useEffect(() => {
-    if (!nextDay || busy || failed) return;
-    let timer: number;
-    let refreshing = false;
-    const checkDay = () => {
-      window.clearTimeout(timer);
-      if (document.hidden || refreshing) return;
-      const remaining = nextDay - Date.now();
-      if (remaining > 0) {
-        timer = window.setTimeout(checkDay, remaining);
-        return;
-      }
-      refreshing = true;
-      setEditing(current => current === null ? null : undefined);
-      setError('');
-      refresh();
-    };
-    timer = window.setTimeout(checkDay, Math.max(0, nextDay - Date.now()));
-    document.addEventListener('visibilitychange', checkDay);
-    window.addEventListener('pageshow', checkDay);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', checkDay);
-      window.removeEventListener('pageshow', checkDay);
-    };
-  }, [nextDay, busy, failed, refresh]);
+  useDayRollover(busy || failed ? undefined : data?.nextDay, () => {
+    setError('');
+    refresh();
+  });
+
+  const current = editing && data?.habits.find(habit => habit.id === editing.id);
+  const dayChanged = !!editing && editing.dataConsulta !== data?.summary.dataConsulta;
+  // Só reutilizar uma edição em outro dia se a configuração de origem continuar igual.
+  const canReview = editing && current && editing.nome === current.nome && editing.tipo === current.tipo
+    && editing.frequencia === current.frequencia && editing.metaValor === current.metaValor
+    && editing.unidade === current.unidade;
 
   const save = async (operation: () => Promise<unknown>, deleting = false) => {
-    if (busy) return;
+    if (busy || failed) return false;
     setBusy(true);
     setError('');
     try {
       await operation();
       if (deleting) setNotificationRevision(current => current + 1);
+      return true;
     } catch (err) {
       setError(errorMessage(err, deleting ? 'Erro ao excluir hábito.' : 'Erro ao registrar progresso.'));
+      return false;
     } finally {
       refresh();
     }
@@ -109,20 +96,21 @@ export default function Dashboard() {
     <>
       <Navigation><NotificationBell revision={notificationRevision} /></Navigation>
       <main className="wrap dashboard">
-        {failed ? (
+        {failed && (
           <div className="surface">
             <p role="alert">Não foi possível atualizar os hábitos. Confira sua conexão.</p>
             <button onClick={refresh}>Tentar novamente</button>
           </div>
-        ) : !data ? <p role="status">Carregando hábitos…</p> : (
+        )}
+        {!data ? !failed && <p role="status">Carregando hábitos…</p> : (
           <>
-            <HeaderDashboard summary={data.summary} busy={busy} onAdd={() => setEditing(null)} />
+            <HeaderDashboard summary={data.summary} busy={busy || failed} onAdd={() => setEditing(null)} />
             <div className="dashboard-columns">
-              <section aria-busy={busy}>
+              <section aria-busy={busy || failed}>
                 <HabitoFilter value={filters} onChange={setFilters} />
                 {error && <p role="alert">{error}</p>}
                 {shown?.map(habit => (
-                  <HabitCard key={habit.revisao} habit={habit} busy={busy} onEdit={() => setEditing(habit)}
+                  <HabitCard key={habit.id + '-' + habit.tipo} habit={habit} busy={busy || failed} onEdit={() => setEditing(habit)}
                     onSave={save} onDelete={() => {
                       if (confirm('Excluir “' + habit.nome + '” e todos os seus registros?')) {
                         void save(() => deleteHabit(habit), true);
@@ -134,7 +122,7 @@ export default function Dashboard() {
                     <Sprout />
                     <h3>O que você quer fazer hoje?</h3>
                     <p>Comece com algo pequeno, como ler dez páginas ou fazer uma caminhada.</p>
-                    <button onClick={() => setEditing(null)} disabled={busy}>Criar meu primeiro hábito</button>
+                    <button onClick={() => setEditing(null)} disabled={busy || failed}>Criar meu primeiro hábito</button>
                   </div>
                 ) : !shown?.length && (
                   <div className="surface empty">
@@ -149,18 +137,23 @@ export default function Dashboard() {
         )}
       </main>
       {editing !== undefined && (
-        <NewHabitModal editing={editing} onClose={() => setEditing(undefined)} onConflict={message => {
-          setEditing(undefined);
-          setFilters({});
-          setError(message);
-          refresh();
-        }} onSaved={() => {
-          setEditing(undefined);
-          setFilters({});
-          setError('');
-          setNotificationRevision(current => current + 1);
-          refresh();
-        }} />
+        <NewHabitModal editing={editing} dayChanged={dayChanged}
+          checkingDay={!!editing && busy} onRetry={editing && failed ? refresh : undefined}
+          onReview={canReview ? () => setEditing(current) : undefined}
+          onClose={() => setEditing(undefined)}
+          onConflict={message => {
+            setEditing(undefined);
+            setFilters({});
+            setError(message);
+            refresh();
+          }}
+          onSaved={() => {
+            setEditing(undefined);
+            setFilters({});
+            setError('');
+            setNotificationRevision(current => current + 1);
+            refresh();
+          }} />
       )}
     </>
   );

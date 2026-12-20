@@ -6,14 +6,14 @@ import { errorMessage } from '../../config/api';
 import { Brand } from '../../components/Navigation/Navigation';
 import './access.css';
 
-function Password({ confirm, signup }: { confirm?: boolean; signup: boolean }) {
+function Password({ confirm, signup, busy }: { confirm?: boolean; signup: boolean; busy: boolean }) {
   const [visible, setVisible] = useState(false);
   const id = confirm ? 'confirmPassword' : 'password';
   return (
     <div>
       <label htmlFor={id}>{confirm ? 'Confirmar senha' : 'Senha'}</label>
       <div className="secret">
-        <input id={id} name={id} type={visible ? 'text' : 'password'} required
+        <input disabled={busy} id={id} name={id} type={visible ? 'text' : 'password'} required
           autoComplete={signup ? 'new-password' : 'current-password'} minLength={signup ? 8 : undefined}
           placeholder={signup && !confirm ? 'Pelo menos 8 caracteres' : undefined} />
         <button className="icon" type="button" onClick={() => setVisible(!visible)}
@@ -65,9 +65,9 @@ export default function Access({ signup = false }: { signup?: boolean }) {
           <h1>{signup ? 'Criar conta' : 'Entrar'}</h1>
           {signup && <>
             <label>Nome completo
-              <input name="fullName" id="fullName" minLength={3} maxLength={80} autoComplete="name" required />
+              <input disabled={busy} name="fullName" id="fullName" minLength={3} maxLength={80} autoComplete="name" required />
             </label>
-            <fieldset>
+            <fieldset disabled={busy}>
               <legend>Como prefere entrar?</legend>
               <div className="segment">
                 <button type="button" aria-pressed={!phone} onClick={() => setPhone(false)}>E-mail</button>
@@ -76,13 +76,13 @@ export default function Access({ signup = false }: { signup?: boolean }) {
             </fieldset>
           </>}
           <label>{!signup ? 'E-mail ou telefone' : phone ? 'Telefone' : 'E-mail'}
-            <input key={String(phone)} id="identifier" name="identifier" required
+            <input disabled={busy} key={String(phone)} id="identifier" name="identifier" required
               type={!signup ? 'text' : phone ? 'tel' : 'email'}
               placeholder={phone ? 'DDD e número, sem espaços' : undefined}
               autoComplete={!signup ? 'username' : phone ? 'tel' : 'email'} />
           </label>
-          <Password signup={signup} />
-          {signup && <Password signup confirm />}
+          <Password busy={busy} signup={signup} />
+          {signup && <Password busy={busy} signup confirm />}
           {error && <p role="alert">{error}</p>}
           <button type="submit" className="btn primary" disabled={busy}>
             {busy ? 'Aguarde…' : signup ? 'Criar conta' : 'Entrar'} <ArrowRight />

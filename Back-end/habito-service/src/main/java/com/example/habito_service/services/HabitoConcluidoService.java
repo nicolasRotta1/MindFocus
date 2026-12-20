@@ -112,8 +112,9 @@ public class HabitoConcluidoService {
     }
 
     @Transactional(readOnly = true)
-    public List<ProgressHistoryDTO> getProgressHistory(UUID id, LocalDate inicio, LocalDate fim) {
-        LocalDate hoje = LocalDate.now(clock);
+    public Historico<ProgressHistoryDTO> getProgressHistory(UUID id, LocalDate inicio, LocalDate fim) {
+        var agora = ZonedDateTime.now(clock);
+        var hoje = agora.toLocalDate();
         validarPeriodo(inicio, fim, hoje);
         var previstos = new HashMap<LocalDate, FrequenciaHabito>();
         habitos.buscarPorId(id).paraCadaMeta(inicio, fim, hoje, previstos::put);
@@ -125,7 +126,12 @@ public class HabitoConcluidoService {
         for (LocalDate dia = inicio; !dia.isAfter(fim); dia = dia.plusDays(1)) {
             dias.add(ProgressHistoryDTO.doDia(dia, previstos.get(dia), porDia.get(dia)));
         }
-        return dias;
+        return new Historico<>(id, new Periodo(inicio, fim), dias, hoje, msAteProximoDia(agora));
+    }
+
+    private long msAteProximoDia(ZonedDateTime agora) {
+        var amanha = agora.toLocalDate().plusDays(1).atStartOfDay(agora.getZone());
+        return Math.max(1, Duration.between(agora, amanha).toMillis());
     }
 
     public record Resumo(UUID usuarioId, int totalHabitos, long concluidosHoje, long concluidosSemana,
@@ -137,7 +143,6 @@ public class HabitoConcluidoService {
         int total = repository.countByUsuarioId(usuarioId);
         var agora = ZonedDateTime.now(clock);
         var hoje = agora.toLocalDate();
-        var amanha = hoje.plusDays(1).atStartOfDay(agora.getZone());
         long dia = 0;
         long semana = 0;
         int sequencia = 0;
@@ -147,17 +152,18 @@ public class HabitoConcluidoService {
             semana += habito.getSemana();
             sequencia = Math.max(sequencia, habito.getSequencia());
         }
-        return new Resumo(usuarioId, total, dia, semana, percentual(dia, total), sequencia, hoje,
-                Duration.between(agora, amanha).toMillis());
+        return new Resumo(usuarioId, total, dia, semana, percentual(dia, total), sequencia, hoje, msAteProximoDia(agora));
     }
 
-    public record ResumoDia(LocalDate data, int concluidos, int totalHabitos, int percentual) {}
+    public record ResumoDia(LocalDate data, int concluidos, int totalHabitos, int percentual, int comProgresso) {}
     public record Periodo(LocalDate de, LocalDate ate) {}
-    public record Historico(Periodo periodo, List<ResumoDia> historico) {}
+    public record Historico<T>(UUID habitoId, Periodo periodo, List<T> historico,
+                               LocalDate dataConsulta, long msAteProximoDia) {}
 
     @Transactional(readOnly = true)
-    public Historico historicoDashboard(LocalDate inicio, LocalDate fim) {
-        LocalDate hoje = LocalDate.now(clock);
+    public Historico<ResumoDia> historicoDashboard(LocalDate inicio, LocalDate fim) {
+        var agora = ZonedDateTime.now(clock);
+        var hoje = agora.toLocalDate();
         if (inicio == null && fim == null) {
             fim = hoje;
             inicio = fim.minusDays(30);
@@ -171,16 +177,20 @@ public class HabitoConcluidoService {
             habito.paraCadaMeta(inicio, fim, hoje, (data, frequencia) -> previstas.merge(data, 1, Integer::sum));
         }
         Map<LocalDate, Integer> totais = new HashMap<>();
+        Map<LocalDate, Integer> comProgresso = new HashMap<>();
         for (var item : registros.totaisPorDia(usuarioId, inicio, limiteConsulta(fim, hoje))) {
-            totais.merge(referencia(item.getDia(), hoje), item.getTotal(), Integer::sum);
+            var data = referencia(item.getDia(), hoje);
+            totais.merge(data, item.getConcluidos(), Integer::sum);
+            comProgresso.merge(data, item.getComProgresso(), Integer::sum);
         }
         List<ResumoDia> dias = new ArrayList<>();
         for (LocalDate dia = inicio; !dia.isAfter(fim); dia = dia.plusDays(1)) {
             int total = previstas.getOrDefault(dia, 0);
             int concluidos = totais.getOrDefault(dia, 0);
-            dias.add(new ResumoDia(dia, concluidos, total, percentual(concluidos, total)));
+            dias.add(new ResumoDia(dia, concluidos, total, percentual(concluidos, total),
+                    comProgresso.getOrDefault(dia, 0)));
         }
-        return new Historico(new Periodo(inicio, fim), dias);
+        return new Historico<>(null, new Periodo(inicio, fim), dias, hoje, msAteProximoDia(agora));
     }
 
     private int percentual(long realizados, int total) {

@@ -54,8 +54,7 @@ function profile(data: Omit<ProfileData, 'revision'>, revision: unknown): Profil
 }
 
 export async function fetchCurrentUser(signal?: AbortSignal) {
-  const { data, headers } = await api.get<Omit<ProfileData, 'revision'>>(API_ENDPOINTS.USUARIO.ATUAL,
-    { signal, timeout: 15000 });
+  const { data, headers } = await api.get<Omit<ProfileData, 'revision'>>(API_ENDPOINTS.USUARIO.ATUAL, { signal });
   return profile(data, headers.etag);
 }
 

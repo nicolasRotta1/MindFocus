@@ -11,26 +11,26 @@ interface Props {
   busy: boolean;
   onEdit: () => void;
   onDelete: () => void;
-  onSave: (operation: () => Promise<unknown>) => Promise<void>;
+  onSave: (operation: () => Promise<unknown>) => Promise<boolean>;
 }
 
 export default function HabitCard({ habit, busy, onEdit, onDelete, onSave }: Props) {
   const { id, nome, tipo, frequencia, criadoEm, streakAtual, concluido, valorHoje, metaValor, unidade, progresso } = habit;
   const quantitative = tipo === 'QUANTITATIVO';
-  const [recording, setRecording] = useState(false);
+  const [draft, setDraft] = useState<{ revision: string; value: string; unit?: string }>();
+  const activeDraft = draft?.revision === habit.revisao ? draft : undefined;
   const recordButton = useRef<HTMLButtonElement>(null);
 
   const stopRecording = () => {
-    setRecording(false);
+    setDraft(undefined);
     requestAnimationFrame(() => recordButton.current?.focus());
   };
 
   const record = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
-    const value = Number(new FormData(event.currentTarget).get('valor'));
-    await onSave(() => concludeHabit(habit, value));
-    stopRecording();
+    if (busy || !activeDraft) return;
+    const saved = await onSave(() => concludeHabit(habit, Number(activeDraft.value)));
+    if (saved) stopRecording();
   };
 
   return (
@@ -56,20 +56,27 @@ export default function HabitCard({ habit, busy, onEdit, onDelete, onSave }: Pro
           <div className="track"><div style={{ width: progresso + '%' }} /></div>
         </div>
       )}
+      {draft && !activeDraft && quantitative && (
+        <p role="alert">O dia ou o registro mudou. Confira o total antes de registrar novamente.
+          {' '}Seu rascunho anterior era {draft.value || '—'} {draft.unit}.{' '}
+          <button type="button" onClick={stopRecording}>Descartar rascunho</button>
+        </p>
+      )}
       <div className="row controls">
-        {recording ? (
+        {activeDraft ? (
           <form className="actions" onSubmit={record} onKeyDown={event => {
             if (!busy && event.key === 'Escape') stopRecording();
           }}>
             <label>Total {periodLabel[frequencia]} {unidade && '(' + unidade + ')'}
-              <input type="number" name="valor" autoFocus min="0" step="any" defaultValue={valorHoje} required />
+              <input type="number" name="valor" autoFocus min="0" step="any" value={activeDraft.value} disabled={busy}
+                onChange={event => setDraft({ ...activeDraft, value: event.target.value })} required />
             </label>
             <button type="submit" className="btn primary" disabled={busy}>Confirmar</button>
             <button type="button" onClick={stopRecording} disabled={busy}>Cancelar</button>
           </form>
         ) : quantitative ? (
           <div className="actions">
-            <button className="btn" ref={recordButton} disabled={busy} onClick={() => setRecording(true)}>
+            <button className="btn" ref={recordButton} disabled={busy} onClick={() => setDraft({ revision: habit.revisao, value: String(valorHoje ?? ''), unit: unidade })}>
               {!habit.registradoHoje ? <><Plus />Registrar progresso</> : 'Corrigir progresso'}
             </button>
             {habit.registradoHoje && (

@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapa 7 concluída e validada localmente.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapa 7 concluída. Etapa 8A implementada, com validação pendente para a 8C.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -17,6 +17,9 @@
 | 7B | Concluída | Autenticação, sessões e fusos horários |
 | 7C | Concluída | Histórico e metas diárias, semanais e mensais |
 | 7D | Concluída | Interface, desempenho e testes de regressão |
+| 8A | Implementada, validação na 8C | Recuperação de falhas, rascunhos, histórico e estatísticas |
+| 8B | Pendente | Limpeza de código, configuração e arquivos do repositório |
+| 8C | Pendente | Documentação, regressão e validação final |
 
 ## Arquitetura e limites
 
@@ -184,6 +187,32 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 
 - [x] Executar a validação conjunta da etapa 7 e registrar os resultados abaixo.
 
+## 8. Ajustes após a revisão geral
+
+### 8A. Falhas de gravação, calendário e estatísticas
+
+- [x] Limitar a espera pelas APIs a 15 segundos por padrão e liberar os formulários em caso de falha. Bloquear os campos durante o envio e preservar os valores para nova tentativa.
+- [x] Manter o rascunho de progresso em falhas recuperáveis. Avisar sobre mudanças de dia ou revisão e impedir que uma edição antiga sobrescreva outro registro.
+- [x] Atualizar Hoje, Rotina e o histórico individual na virada do dia do serviço e ao retomar a aba. Respeitar intervalos escolhidos pelo usuário.
+- [x] Contar dias com progresso parcial na Rotina, separando progresso de conclusão. Calcular os dois totais na mesma consulta.
+- [x] Preparar cenários de regressão e deixar a execução para a 8C.
+
+A 8A mantém os rascunhos em memória na tela atual. O painel permite revisar a edição para o novo dia quando a configuração do hábito continua igual. Os históricos recebem `dataConsulta` e `msAteProximoDia` da API. A Rotina usa `comProgresso` para contar dias em que o usuário marcou um hábito de sim ou não como concluído ou registrou um valor positivo em uma meta quantitativa. Uma leitura de 4/10 páginas conta como progresso e mantém a meta pendente.
+
+Foram preparados cenários Java e fluxos HTTP e Chrome para zero, progresso parcial, conclusão, falha de gravação, revisão desatualizada e virada do dia. A revisão do diff foi feita na 8A. A execução dos testes, a medição das consultas, o lint, o build, os contêineres e o GitHub Actions ficam para a 8C.
+
+### 8B. Limpeza e configuração
+
+- [ ] Revisar a rota de teste de notificações, as origens permitidas nas duas APIs e os endpoints expostos do Actuator. Preservar as verificações de saúde e o acesso local.
+- [ ] Revisar a configuração de autenticação sem uso, o status `ATRASADO`, o serviço de e-mail desativado e o e-mail enviado nos eventos. Manter a leitura dos eventos antigos e preservar as migrações existentes.
+- [ ] Retirar do versionamento configurações pessoais da IDE, revisar os arquivos ignorados e padronizar nomes e comentários sem quebrar imports no Linux. Revisar o aviso de `baseline-browser-mapping`.
+
+### 8C. Documentação e validação final
+
+- [ ] Conferir o README principal e os guias dos componentes com o código final. Documentar os limites do logout sem conexão e da entrega de avisos quando o broker está indisponível. Revisar o roteiro de apresentação.
+- [ ] Completar os testes de regressão da etapa 8. Verificar falhas de rede, rascunhos, edição simultânea, mudança de dia nos dois fusos, totais parciais, desempenho e compatibilidade dos eventos.
+- [ ] Executar as [verificações locais](README.md#executar-as-verificações), registrar os resultados e corrigir as falhas. Fazer commit sem `[skip ci]`, conferir o push e acompanhar o GitHub Actions até a conclusão.
+
 ## Verificação e entrega
 
 ### Validação local da etapa 7 em 20/12/2026
@@ -227,4 +256,4 @@ Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`. O dashboard ma
 - **Subetapas intermediárias** — implementar as mudanças, escrever os testes necessários, revisar o diff e registrar as verificações pendentes. Fazer commit com `[skip ci]` e conferir o push. Adiar a execução dos testes, o lint, o build e a criação de contêineres até o fim da etapa principal.
 - **Fechamento da etapa principal** — executar as [verificações locais](README.md#executar-as-verificações) sobre as mudanças acumuladas, incluindo lint, build, testes Java, Testcontainers, migrações, fluxos integrados nos dois perfis e ensaio da apresentação. Usar dados sintéticos e ambientes descartáveis. Corrigir falhas, atualizar o plano, fazer o commit final de código sem `[skip ci]`, conferir o push e verificar o GitHub Actions.
 
-A 7A teve validação própria. A 7B e a 7C seguiram o fluxo intermediário. A 7D reúne a validação da etapa 7.
+As etapas 8A e 8B seguem o fluxo intermediário. A 8C reúne a validação da etapa 8.

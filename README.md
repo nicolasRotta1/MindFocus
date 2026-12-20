@@ -49,10 +49,10 @@ Cada período tem **um único total editável**. Se você registrou 12 páginas 
 
 - **Hoje** mostra os cartões, as sequências e o gráfico dos últimos sete dias. Os filtros alteram a lista e preservam o resumo geral.
 - **Ver histórico** mostra os valores e as metas de um hábito. A meta em andamento aparece hoje. Depois do encerramento, ela aparece uma vez, na data de fechamento.
-- **Rotina** reúne as metas previstas em cada data. Dias sem metas ficam fora da taxa de conclusão. Um dia com metas só conta como completo se todas forem atingidas.
+- **Rotina** reúne as metas previstas em cada data. Ler 4 de 10 páginas já conta como progresso. Dias sem metas ficam fora da taxa de conclusão. Um dia com metas só conta como completo se todas forem atingidas.
 - O **sino de notificações** reúne os avisos de criação, edição e exclusão de hábitos. Registrar progresso ou concluir uma meta não gera aviso.
 
-A API usa o fuso `America/Sao_Paulo` por padrão. O painel atualiza na virada do dia ou quando você volta à aba após esse horário. Consulte as [regras de edição e de histórico](Front-end/README.md#progresso-por-período).
+A API usa o fuso `America/Sao_Paulo` por padrão. Hoje, Rotina e o histórico individual se atualizam na virada do dia ou quando você volta à aba após esse horário. Consulte as [regras de edição e de histórico](Front-end/README.md#progresso-por-período).
 
 ## Roteiro de apresentação
 
