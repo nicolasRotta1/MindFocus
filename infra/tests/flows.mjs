@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
+import { checkSessionStatus } from './sessions.mjs'
 import { withStack } from './stack.mjs'
 import { checkNotifications, checkRecovery } from './recovery.mjs'
 import { checkDailyProgress, checkCorrection, checkChanges } from './progress.mjs'
@@ -144,7 +145,7 @@ async function checkHttp() {
   return { token, originalEvent }
 }
 
-async function checkBrowser(page, frontend) {
+async function checkBrowser(page, frontend, database) {
   await page.goto(frontend + '/cadastro')
   await page.fill('#fullName', 'Teste Navegador')
   await page.fill('#identifier', email)
@@ -167,10 +168,19 @@ async function checkBrowser(page, frontend) {
   await page.reload()
   await done.waitFor()
   await bell.getByText('1', { exact: true }).waitFor()
+  // A mesma notificação cai no dia anterior em São Paulo e no ano seguinte em UTC.
+  const [update] = await database.execute(
+    "UPDATE mindfocus_test.notificacoes n JOIN mindfocus_test.usuarios u ON u.id = n.usuario_id " +
+    "SET n.criada_em = '2027-01-01 01:05:00' WHERE u.email = ?", [email])
+  assert.equal(update.affectedRows, 1)
   await bell.click()
   const notifications = page.getByRole('region', { name: 'Notificações' })
   await notifications.getByText('Você criou o hábito “Caminhar”.').waitFor()
   assert.equal(await notifications.getByRole('article').count(), 1)
+  const time = notifications.locator('time')
+  assert.equal(await time.getAttribute('datetime'), '2027-01-01T01:05:00Z')
+  const localTime = process.argv.includes('--local') ? '01/01/2027 01:05:00' : '31/12/2026 22:05:00'
+  assert.equal((await time.innerText()).replace(',', ''), localTime)
   await notifications.getByRole('button', { name: 'Marcar como lida' }).click()
   await notifications.getByText('Lida', { exact: true }).waitFor()
   assert.equal(await bell.locator('.mf-notif-count').count(), 0)
@@ -358,9 +368,12 @@ async function checkSession(page, frontend) {
   await page.reload()
   await assertSignedOut(page, frontend)
   await signIn(page, email)
+  const session = await page.evaluate(() => localStorage.getItem('authToken'))
+  await checkSessionStatus(session, 200)
   const logout = page.waitForResponse('**/api/auth/logout')
   await page.getByRole('button', { name: 'Sair' }).click()
   assert.equal((await logout).status(), 200)
+  await checkSessionStatus(session, 401)
   await assertSignedOut(page, frontend)
   console.log('Desktop: perfil, recarga, rede, 503, notificações isoladas, expiração simulada e saída OK')
 }
@@ -382,7 +395,9 @@ async function checkDeletion(page, frontend, database, firstToken) {
   await page.waitForURL('**/login')
   await signIn(page, phone)
   await editProfile(page, 'Perfil Celular')
+  const browserToken = await page.evaluate(() => localStorage.getItem('authToken'))
   const token = await login(phone)
+  assert.ok(browserToken && browserToken !== token)
   const user = { nome: 'Perfil Celular', telefone: phone }
   assert.deepEqual(await api('/usuarios/atual', token), user)
   await api('/usuarios/atual', token, { ...user, email }, 'PUT', 409, await currentRevision(token))
@@ -412,15 +427,16 @@ async function checkDeletion(page, frontend, database, firstToken) {
   const counts = async () => {
     const [rows] = await database.execute(
       'SELECT (SELECT COUNT(*) FROM mindfocus_test.usuarios WHERE id = UUID_TO_BIN(?)) AS usuarios, ' +
+      '(SELECT COUNT(*) FROM mindfocus_test.sessoes WHERE usuario_id = UUID_TO_BIN(?)) AS sessoes, ' +
       '(SELECT COUNT(*) FROM mindfocus_test.habitos WHERE usuario_id = UUID_TO_BIN(?)) AS habitos, ' +
       '(SELECT COUNT(*) FROM mindfocus_test.habitos_concluidos WHERE habito_id = UUID_TO_BIN(?)) AS registros, ' +
       '(SELECT COUNT(*) FROM mindfocus_test.notificacoes WHERE usuario_id = UUID_TO_BIN(?)) AS notificacoes',
-      [usuarioId, usuarioId, habit.id, usuarioId])
+      [usuarioId, usuarioId, usuarioId, habit.id, usuarioId])
     return rows[0]
   }
   const deadline = Date.now() + 30000
   while ((await counts()).notificacoes === 0 && Date.now() < deadline) await delay(250)
-  assert.deepEqual(await counts(), { usuarios: 1, habitos: 1, registros: 1, notificacoes: 1 })
+  assert.deepEqual(await counts(), { usuarios: 1, sessoes: 2, habitos: 1, registros: 1, notificacoes: 1 })
   await page.getByRole('button', { name: 'Notificações' }).click()
   await page.getByText('Você criou o hábito “Hábito do celular”.').waitFor()
   await assertFits(page)
@@ -437,7 +453,9 @@ async function checkDeletion(page, frontend, database, firstToken) {
   await page.getByRole('alert').waitFor()
   await remove.click()
   await assertSignedOut(page, frontend)
-  assert.deepEqual(await counts(), { usuarios: 0, habitos: 0, registros: 0, notificacoes: 1 })
+  await checkSessionStatus(browserToken, 401)
+  await checkSessionStatus(token, 401)
+  assert.deepEqual(await counts(), { usuarios: 0, sessoes: 0, habitos: 0, registros: 0, notificacoes: 1 })
   assert.deepEqual(await api('/habitos', firstToken), first)
   assert.equal((await api('/usuarios/atual', firstToken)).nome, 'Teste API')
   console.log('Celular: telefone, edição, isolamento, erro e exclusão OK. Uma notificação permaneceu.')
@@ -509,7 +527,7 @@ await withStack(async (frontend, database) => {
     page.on('response', response => {
       if (!response.ok()) console.log(response.status(), new URL(response.url()).pathname)
     })
-    await checkBrowser(page, frontend)
+    await checkBrowser(page, frontend, database)
     await checkHabitEdit(page, frontend, database)
     await checkCalendar(page, frontend, database, api, await login(email))
     if (!process.argv.includes('--local')) await benchmark(page, frontend, database)

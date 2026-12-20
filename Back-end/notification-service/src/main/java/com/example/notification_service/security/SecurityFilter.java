@@ -10,70 +10,25 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.UUID;
+import java.util.List;
 
 @Component
 public class SecurityFilter extends OncePerRequestFilter {
-
     private final TokenService tokenService;
-    private final TokenBlacklistService tokenBlacklistService;
 
-    public SecurityFilter(
-            TokenService tokenService,
-            TokenBlacklistService tokenBlacklistService
-    ) {
+    public SecurityFilter(TokenService tokenService) {
         this.tokenService = tokenService;
-        this.tokenBlacklistService = tokenBlacklistService;
     }
 
     @Override
-    protected void doFilterInternal(
-            HttpServletRequest request,
-            HttpServletResponse response,
-            FilterChain filterChain
-    ) throws ServletException, IOException {
-
-        String token = recoverToken(request);
-
-        if (token != null) {
-
-            // Verifica se o token foi revogado (logout)
-            if (tokenBlacklistService.isBlacklisted(token)) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                return;
-            }
-
-            // ValidateToken agora retorna o SUBJECT → que é o UUID
-            String subjectId = tokenService.validateToken(token);
-
-            if (subjectId != null && !subjectId.isBlank()) {
-
-                try {
-                    UUID userId = UUID.fromString(subjectId);
-
-                    var authentication = new UsernamePasswordAuthenticationToken(
-                            userId,
-                            null,
-                            java.util.Collections.emptyList()
-                    );
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
-
-                } catch (IllegalArgumentException e) {
-                    // Caso o subject não seja um UUID válido
-                    response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    return;
-                }
-            }
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        String header = request.getHeader("Authorization");
+        if (header != null && header.startsWith("Bearer ")) {
+            tokenService.validateToken(header.substring(7)).ifPresent(principal ->
+                    SecurityContextHolder.getContext().setAuthentication(
+                            new UsernamePasswordAuthenticationToken(principal, null, List.of())));
         }
-
-        filterChain.doFilter(request, response);
-    }
-
-    private String recoverToken(HttpServletRequest request) {
-        var authHeader = request.getHeader("Authorization");
-        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            return null;
-        }
-        return authHeader.substring(7);
+        chain.doFilter(request, response);
     }
 }

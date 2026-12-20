@@ -1,6 +1,6 @@
 # MindFocus
 
-Projeto acadêmico de Nicolas Rotta para acompanhar hábitos. A interface em React e TypeScript usa duas APIs em Spring Boot. O MySQL guarda contas, hábitos, progresso e avisos. O RabbitMQ entrega ao serviço de notificações os eventos de criação, edição e exclusão.
+Projeto acadêmico de Nicolas Rotta para acompanhar hábitos. A interface em React e TypeScript usa duas APIs em Spring Boot. O MySQL guarda contas, sessões, hábitos, progresso e avisos. O RabbitMQ entrega ao serviço de notificações os eventos de criação, edição e exclusão.
 
 ## Início rápido
 
@@ -65,9 +65,9 @@ Cada execução cria um projeto Compose exclusivo com três usuários fictícios
 
 Cada serviço usa Flyway na inicialização e o Hibernate valida o resultado com `ddl-auto=validate`. A suíte H2 é a única exceção. As duas aplicações usam o mesmo banco MySQL 8.0.
 
-| Serviço | Histórico | Tabelas da versão 1 |
+| Serviço | Histórico | Tabelas gerenciadas |
 | --- | --- | --- |
-| [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `habitos`, `habitos_concluidos` |
+| [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `sessoes`, `habitos`, `habitos_concluidos` |
 | [Notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_notification_history` | `notificacoes` |
 
 Use um banco exclusivo do MindFocus. A linha de base 0 permite que cada serviço aplique sua V1 mesmo quando o outro já criou tabelas. O Flyway verifica as migrações aplicadas e executa as pendentes. O Hibernate confere o mapeamento das entidades. A aplicação não verifica se existem tabelas de outros projetos nesse banco.
@@ -76,9 +76,11 @@ A [V2 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V2__c
 
 A [V3 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) adiciona um contador de revisão e exige o vínculo de cada registro diário com o hábito. Atualize o frontend e a API de hábitos juntos. Clientes antigos precisam enviar a [revisão do hábito](Back-end/README.md#revisão-do-hábito) ao editar, excluir, registrar ou desfazer.
 
-Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V3__descricao.sql` em hábitos. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
+A [V4 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V4__sessoes.sql) registra as sessões no MySQL. Atualize as duas APIs juntas e entre novamente após a atualização. Os tokens anteriores não têm o identificador da sessão. As rotas privadas de notificações precisam da V4 de hábitos aplicada no banco comum.
 
-Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/tests/migrations.mjs) cria um MySQL descartável, inicia os dois serviços, verifica as tabelas e confere se os históricos permanecem iguais após o reinício. Execute separadamente de `npm test`, pois as suítes usam as mesmas portas. Para trocar as portas, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.
+Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V5__descricao.sql` em hábitos. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
+
+Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/tests/migrations.mjs) cria um MySQL descartável, inicia os dois serviços, verifica as tabelas e confere se os históricos permanecem iguais após o reinício. O [cenário de sessões](infra/tests/sessions.mjs) usa o mesmo reinício para verificar uma sessão ativa e outra encerrada nas duas APIs. Execute separadamente de `npm test`, pois as suítes usam as mesmas portas. Para trocar as portas, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.
 
 #### Recriar a demonstração do zero
 

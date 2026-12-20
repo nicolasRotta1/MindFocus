@@ -58,6 +58,7 @@ export async function checkNotifications(api, token) {
     assert.ok(event.timestamp)
   }
 
+  const start = Date.now()
   compose('up', '-d', '--no-deps', '--wait', '--wait-timeout', '180', 'notification-service')
   await waitFor('três notificações após reinício', async () => (await unread()) === 3)
   const items = await list()
@@ -66,6 +67,9 @@ export async function checkNotifications(api, token) {
     const item = items.find(n => n.id === event.eventoId)
     assert.equal(item.usuarioId, usuarioId)
     assert.equal(item.tipo, event.evento)
+    assert.match(item.criadaEm, /Z$/)
+    const createdAt = Date.parse(item.criadaEm)
+    assert.ok(createdAt >= start - 5000 && createdAt <= Date.now() + 5000, 'Horário de criação fora da janela de entrega')
     assert.equal(item.lida, false)
     assert.ok(item.mensagem.includes(event.nome))
     assert.ok(!item.mensagem.includes('<strong>'))

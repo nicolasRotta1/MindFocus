@@ -2,7 +2,7 @@ package com.example.notification_service.models;
 
 import jakarta.persistence.*;
 import org.hibernate.annotations.CreationTimestamp;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -30,7 +30,7 @@ public class Notificacao {
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
-    private LocalDateTime criadaEm;
+    private Instant criadaEm;
 
     // Construtores
     public Notificacao() {}
@@ -89,11 +89,11 @@ public class Notificacao {
         this.lida = lida;
     }
 
-    public LocalDateTime getCriadaEm() {
+    public Instant getCriadaEm() {
         return criadaEm;
     }
 
-    public void setCriadaEm(LocalDateTime criadaEm) {
+    public void setCriadaEm(Instant criadaEm) {
         this.criadaEm = criadaEm;
     }
 

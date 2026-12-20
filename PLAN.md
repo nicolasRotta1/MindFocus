@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapas 1 a 6 e 7A concluídas. A próxima é a 7B.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapa 7B implementada. A próxima é a 7C. Validação conjunta na 7D.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 | 5 | Concluída | Uma fila de entrega, uma de erros e leitura de avisos pelo sino do dashboard |
 | 6 | Concluída | Interface revisada e roteiro de apresentação reproduzível |
 | 7A | Concluída | Progresso preservado nas edições e gravações concorrentes protegidas |
-| 7B | Pendente | Autenticação, sessões e fusos horários |
+| 7B | Implementada, validação na 7D | Autenticação, sessões e fusos horários |
 | 7C | Pendente | Critérios do histórico e das frequências |
 | 7D | Pendente | Interface, desempenho e testes de regressão |
 
@@ -61,7 +61,7 @@ Com 50 hábitos, 100 chamadas a `/stats` e 50 a `/concluido-hoje` explicavam 150
 
 - [x] Manter [V1 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) e [V1 de notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql). Cada serviço usa seu histórico no MySQL. A linha de base 0 permite aplicar a V1 quando o outro serviço já criou tabelas.
 - [x] Usar o Flyway do Spring Boot e `ddl-auto=validate` no MySQL. Remover a comparação manual de metadados, os contratos paralelos e o bloqueio compartilhado da antiga 3A.1.
-- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as quatro tabelas de domínio, a V1 de cada serviço, as V2 e V3 de hábitos e a estabilidade dos históricos.
+- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as tabelas de domínio e os históricos dos dois serviços. A 7B estende a verificação à V4 de hábitos.
 
 Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável. Usar um banco exclusivo do projeto. Se a base fictícia ficar incompatível, [recriar a demonstração](README.md#recriar-a-demonstração-do-zero). Não há exigência de recuperar dados antigos, reconstruir metas passadas ou testar o retorno a binários anteriores.
 
@@ -153,9 +153,15 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 - [x] Aplicar a [V3](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) pelo Flyway. Iniciar a versão em zero e exigir `habito_id` em cada registro diário.
 - [x] Verificar [concorrência e trocas de configuração](infra/tests/progress.mjs), meia-noite em dois fusos, estabilidade do histórico, rollback, migrações, ensaio e fluxos integrados.
 
+### 7B. Autenticação, sessões e fusos horários
+
+- [x] Emitir um JWT por login com identificador de sessão, sem e-mail nem telefone. Calcular a validade com o [relógio do serviço](Back-end/habito-service/src/main/java/com/example/habito_service/security/TokenService.java) a partir do instante de emissão.
+- [x] Substituir as listas em memória por [sessões no MySQL](Back-end/habito-service/src/main/resources/db/migration/V4__sessoes.sql). Conferir a sessão nas duas APIs. Revogar o login atual ao sair e todos os logins ao excluir a conta. Preservar os avisos vinculados ao UUID antigo. A atualização exige novo login.
+- [x] Retornar o horário de criação de cada aviso em UTC e manter a conversão para o fuso do navegador no sino. Considerar UTC os horários antigos gravados pelo Compose. Horários antigos gravados por outra JVM sem indicação de fuso podem estar deslocados.
+- [ ] **Validar na 7D** — executar os [testes Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) com dois logins no mesmo segundo, expiração e limpeza em UTC e São Paulo. Conferir a [V4 e o reinício](infra/tests/migrations.mjs), o [logout nas duas APIs](infra/tests/sessions.mjs), a exclusão com duas sessões e o horário na virada do ano nos [fluxos dos dois perfis](infra/tests/flows.mjs). Medir novamente o custo do painel, pois o serviço de notificações agora consulta a sessão no banco.
+
 ### Pendências da revisão
 
-- **7B** — ajustar a duração e a identidade de cada sessão, a revogação nos dois serviços e o horário das notificações.
 - **7C** — definir como contar hábitos e dias no histórico e confirmar as regras de acúmulo semanal e mensal antes de mudar os cálculos.
 - **7D** — carregar o gráfico sem bloquear os cartões, revisar a atualização do dia ao retomar a aba e definir limites de chamadas e consultas nos testes.
 

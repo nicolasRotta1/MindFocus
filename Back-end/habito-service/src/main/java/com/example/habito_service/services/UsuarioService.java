@@ -3,6 +3,7 @@ package com.example.habito_service.services;
 import com.example.habito_service.Exception.TokenNotFoundException;
 import com.example.habito_service.dto.UsuarioAtualizacaoDTO;
 import com.example.habito_service.models.Usuario;
+import com.example.habito_service.security.TokenService.SessaoAutenticada;
 import com.example.habito_service.repositories.UsuarioRepository;
 import com.example.habito_service.dto.UsuarioResponse;
 import jakarta.persistence.EntityManager;
@@ -27,13 +28,13 @@ public class UsuarioService {
         this.usuarioRepository = usuarioRepository;
     }
 
-    // O filtro de segurança já confirmou a existência da conta ao autenticar a requisição.
+    // A sessão validada pelo filtro pertence a uma conta existente por chave estrangeira.
     public UUID idUsuarioLogado() {
         var auth = SecurityContextHolder.getContext().getAuthentication();
-        if (auth == null || !(auth.getPrincipal() instanceof UUID id)) {
+        if (auth == null || !(auth.getPrincipal() instanceof SessaoAutenticada sessao)) {
             throw new TokenNotFoundException("Sessão inválida.");
         }
-        return id;
+        return sessao.usuarioId();
     }
 
     public Usuario buscarUsuarioLogado() {

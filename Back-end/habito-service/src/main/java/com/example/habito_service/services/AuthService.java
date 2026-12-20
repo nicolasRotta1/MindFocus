@@ -1,13 +1,12 @@
 package com.example.habito_service.services;
 
 import com.example.habito_service.Exception.InvalidCredentialsException;
-import com.example.habito_service.Exception.TokenNotFoundException;
 import com.example.habito_service.Exception.UserAlreadyExistsException;
 import com.example.habito_service.dto.LoginRequest;
 import com.example.habito_service.dto.RegisterRequest;
 import com.example.habito_service.models.Usuario;
 import com.example.habito_service.repositories.UsuarioRepository;
-import com.example.habito_service.security.TokenBlacklistService;
+import com.example.habito_service.security.TokenService.SessaoAutenticada;
 import com.example.habito_service.security.TokenService;
 import jakarta.transaction.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -21,18 +20,15 @@ public class AuthService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
-    private final TokenBlacklistService tokenBlacklistService;
 
     public AuthService(
             UsuarioRepository usuarioRepository,
             PasswordEncoder passwordEncoder,
-            TokenService tokenService,
-            TokenBlacklistService tokenBlacklistService
+            TokenService tokenService
     ) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
-        this.tokenBlacklistService = tokenBlacklistService;
     }
 
     // ===============================
@@ -83,13 +79,8 @@ public class AuthService {
     // ===============================
     // Logout
     // ===============================
-    public String logout(String authHeader) {
-        if (authHeader != null && authHeader.startsWith("Bearer ")) {
-            String token = authHeader.substring(7);
-            tokenBlacklistService.add(token);
-            return "Logout realizado com sucesso!";
-        } else {
-            throw new TokenNotFoundException("Token não encontrado ou inválido!");
-        }
+    public String logout(SessaoAutenticada sessao) {
+        tokenService.revogar(sessao);
+        return "Logout realizado com sucesso!";
     }
 }

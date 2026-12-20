@@ -4,7 +4,9 @@ import com.example.habito_service.dto.AuthResponse;
 import com.example.habito_service.dto.LoginRequest;
 import com.example.habito_service.dto.RegisterRequest;
 import com.example.habito_service.services.AuthService;
+import com.example.habito_service.security.TokenService.SessaoAutenticada;
 import jakarta.validation.Valid;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -30,7 +32,7 @@ public class AuthController {
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<String> logout(@RequestHeader(value = "Authorization", required = false) String authHeader) {
-        return ResponseEntity.ok(authService.logout(authHeader));
+    public ResponseEntity<String> logout(@AuthenticationPrincipal SessaoAutenticada sessao) {
+        return ResponseEntity.ok(authService.logout(sessao));
     }
 }

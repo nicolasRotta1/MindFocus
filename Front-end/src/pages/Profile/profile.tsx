@@ -88,7 +88,7 @@ export default function Profile() {
       return;
     }
 
-    if (!confirm('Seu perfil, hábitos e registros serão apagados. As notificações permanecerão armazenadas. Continuar?')) {
+    if (!confirm('Todas as sessões serão encerradas. Seu perfil, hábitos e registros serão apagados. As notificações permanecerão armazenadas. Continuar?')) {
       return;
     }
 

@@ -59,6 +59,8 @@ Os filtros aceitam até 3.660 dias por consulta. Ao trocar as datas rapidamente,
 
 Abra o sino no dashboard para consultar os avisos de criação, edição e exclusão de hábitos. O número indica quantos estão pendentes de leitura. Selecione **Marcar como lida** para atualizar a contagem e manter o aviso na lista. Use **Esc** para fechar.
 
+A API informa o instante de criação do aviso em UTC. O sino exibe a data e a hora no fuso do navegador. A data de referência dos hábitos continua sendo a do serviço de hábitos.
+
 A entrega é assíncrona. O dashboard consulta o contador ao abrir e após essas três operações. Abrir o sino atualiza a lista e a contagem. A conclusão diária não gera aviso. Não há lembretes agendados ou envio por e-mail.
 
 ## Autenticação
@@ -69,4 +71,4 @@ O cliente guarda o `ETag` recebido da API e envia a revisão em `If-Match` ao sa
 
 Ao receber 401 da API de hábitos em uma chamada autenticada da sessão atual, o cliente volta ao login. Se a consulta inicial falhar por indisponibilidade ou interrupção da rede, use **Tentar novamente**. As notificações podem ficar indisponíveis sem bloquear hábitos.
 
-**Sair** remove o token local mesmo sem conexão. Nesse caso, a API pode não receber a revogação. A exclusão da conta só encerra a sessão após confirmação da API. Veja os [contratos e dados removidos](../Back-end/README.md#perfil) e os [testes no navegador](../README.md#executar-as-verificações).
+**Sair** encerra o login atual nas duas APIs quando o servidor confirma a operação. As abas que compartilham o mesmo `localStorage` saem juntas. Outros logins da mesma conta continuam válidos. Sem conexão, a saída local ainda remove o token, mas a sessão pode permanecer válida no servidor até expirar. A exclusão confirmada da conta encerra todas as sessões. Veja os [contratos e dados removidos](../Back-end/README.md#perfil) e os [testes no navegador](../README.md#executar-as-verificações).

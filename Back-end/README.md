@@ -16,7 +16,13 @@ O serviço de hábitos atende em `http://localhost:8080/api` por padrão. Os [te
 { "identificador": "api@example.test", "senha": "<senha de teste>" }
 ```
 
-Nas rotas privadas, envie `Authorization: Bearer <token>`. O logout em `POST /api/auth/logout` invalida o token no serviço de hábitos e responde com HTTP 200. A lista de revogação fica na memória do serviço.
+### Sessões
+
+Nas rotas privadas, envie `Authorization: Bearer <token>`. Cada login cria uma sessão independente. O JWT informa o UUID do usuário em `sub`, o da sessão em `jti` e os instantes de emissão e expiração em `iat` e `exp`. A validade padrão é de 24 horas a partir da emissão, com precisão de segundos e independente do fuso da JVM.
+
+A [V4 de hábitos](habito-service/src/main/resources/db/migration/V4__sessoes.sql) cria a tabela compartilhada `sessoes`. O serviço de hábitos grava os dois IDs e a expiração em segundos Unix. O serviço de notificações só consulta a tabela. As duas APIs exigem um JWT válido e uma sessão ativa da mesma conta. As APIs retornam HTTP 401 para sessões ausentes ou expiradas e para tokens anteriores à V4. O próximo login limpa as sessões vencidas.
+
+`POST /api/auth/logout` recebe o Bearer da sessão atual, remove essa sessão e responde com HTTP 200. Novas requisições com o mesmo token recebem 401 nas duas APIs, inclusive depois de reiniciar os serviços. Outros logins continuam ativos. A exclusão da conta remove todas as sessões por chave estrangeira com exclusão em cascata.
 
 ## Perfil
 
@@ -28,7 +34,7 @@ O GET e o PUT bem-sucedidos retornam o cabeçalho `ETag`. Envie o valor completo
 { "nome": "Teste API", "email": "api@example.test", "telefone": "+5511900000001" }
 ```
 
-`GET /api/usuarios/{id}` aceita somente o próprio ID. `DELETE /api/usuarios/atual` retorna HTTP 204 e remove conta, hábitos e registros diários na mesma transação. As notificações ficam armazenadas no outro serviço com o UUID original.
+`GET /api/usuarios/{id}` aceita somente o próprio ID. `DELETE /api/usuarios/atual` retorna HTTP 204 e remove conta, sessões, hábitos e registros diários na mesma transação. As notificações ficam armazenadas no outro serviço com o UUID original.
 
 ## Erros do serviço de hábitos
 
@@ -269,7 +275,7 @@ Use bancos e filas exclusivos para dados fictícios. Mantenha senhas e tokens fo
 
 ## Notificações internas
 
-O JWT identifica a conta. A lista vem em ordem decrescente de criação. O campo `lida` indica se a pessoa já marcou o aviso. As novas mensagens são texto simples.
+O JWT identifica a conta. A lista vem em ordem decrescente de criação. O campo `criadaEm` representa o instante em que o serviço criou o aviso, em UTC com o sufixo `Z`. Por exemplo, `2027-01-01T01:05:00Z` corresponde a 22h05 de 31/12/2026 em São Paulo. O instante de entrega pode ser posterior ao evento quando a fila acumula mensagens. O campo `lida` indica se a pessoa já marcou o aviso. As novas mensagens são texto simples.
 
 | Método | Rota | Resultado |
 | --- | --- | --- |

@@ -1,32 +1,43 @@
 package com.example.notification_service.security;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-
 import com.auth0.jwt.JWT;
+import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class TokenService {
+    private final JWTVerifier verifier;
+    private final JdbcTemplate jdbc;
 
-    @Value("${jwt.secret}")
-    private String secret;
+    public TokenService(@Value("${jwt.secret}") String secret, @Value("${jwt.issuer}") String issuer, JdbcTemplate jdbc) {
+        this.verifier = JWT.require(Algorithm.HMAC256(secret)).withIssuer(issuer).withClaimPresence("exp").build();
+        this.jdbc = jdbc;
+    }
 
-    @Value("${jwt.issuer}")
-    private String issuer;
-
-    // Valida token e retorna o subject (UUID do usuário)
-    public String validateToken(String token) {
+    public Optional<UUID> validateToken(String token) {
         try {
-            Algorithm algorithm = Algorithm.HMAC256(secret);
-            return JWT.require(algorithm)
-                    .withIssuer(issuer)
-                    .build()
-                    .verify(token)
-                    .getSubject();
-        } catch (JWTVerificationException e) {
-            return "";
+            var jwt = verifier.verify(token);
+            if (jwt.getSubject() == null || jwt.getId() == null || jwt.getExpiresAt() == null) {
+                return Optional.empty();
+            }
+            UUID usuarioId = UUID.fromString(jwt.getSubject());
+            UUID sessaoId = UUID.fromString(jwt.getId());
+            // A FK com exclusão em cascata também invalida as sessões de uma conta removida.
+            Boolean ativa = jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM sessoes
+                        WHERE id = UUID_TO_BIN(?) AND usuario_id = UUID_TO_BIN(?) AND expira_em > ?)
+                    """, Boolean.class, sessaoId.toString(), usuarioId.toString(), Instant.now().getEpochSecond());
+            return Boolean.TRUE.equals(ativa) ? Optional.of(usuarioId) : Optional.empty();
+        } catch (JWTVerificationException | IllegalArgumentException invalid) {
+            return Optional.empty();
         }
     }
 }

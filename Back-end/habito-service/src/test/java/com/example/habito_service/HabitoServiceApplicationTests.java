@@ -15,6 +15,9 @@ import com.example.habito_service.services.UsuarioService;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import com.auth0.jwt.JWT;
+import com.example.habito_service.repositories.SessaoRepository;
 import com.example.habito_service.repositories.UsuarioRepository;
 import com.example.habito_service.security.TokenService;
 import com.github.fridujo.rabbitmq.mock.MockConnectionFactory;
@@ -38,6 +41,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -79,6 +84,37 @@ class HabitoServiceApplicationTests {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.message").value("Sessão inválida ou expirada."));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"America/Sao_Paulo", "UTC"})
+    @Transactional
+    void loginsNoMesmoSegundoSaoIndependentesEExpiramNoLimite(String fuso,
+            @Autowired UsuarioRepository usuarios, @Autowired SessaoRepository sessoes) {
+        var usuario = usuarios.save(new Usuario("Teste", "sessoes@example.test", null, "inativo"));
+        var inicio = Instant.parse("2027-01-01T02:59:59Z");
+        var fim = inicio.plus(24, ChronoUnit.HOURS);
+        var chave = UUID.randomUUID().toString();
+        var zona = ZoneId.of(fuso);
+        var tokens = new TokenService(chave, "teste", 24, Clock.fixed(inicio, zona), sessoes);
+        String primeiro = tokens.generateToken(usuario);
+        String segundo = tokens.generateToken(usuario);
+        var jwt = JWT.decode(primeiro);
+        assertThat(jwt.getIssuedAtAsInstant()).isEqualTo(inicio);
+        assertThat(jwt.getExpiresAtAsInstant()).isEqualTo(fim);
+        assertThat(jwt.getId()).isNotBlank().isNotEqualTo(JWT.decode(segundo).getId());
+        assertThat(jwt.getClaims()).doesNotContainKeys("email", "telefone");
+
+        tokens.revogar(tokens.validateToken(primeiro).orElseThrow());
+        assertThat(tokens.validateToken(primeiro)).isEmpty();
+        var antes = new TokenService(chave, "teste", 24, Clock.fixed(fim.minusSeconds(1), zona), sessoes);
+        assertThat(antes.validateToken(segundo).orElseThrow().usuarioId()).isEqualTo(usuario.getId());
+        var limite = new TokenService(chave, "teste", 24, Clock.fixed(fim, zona), sessoes);
+        assertThat(limite.validateToken(segundo)).isEmpty();
+        assertThat(sessoes.count()).isOne();
+        var nova = limite.generateToken(usuario);
+        assertThat(limite.validateToken(nova)).isPresent();
+        assertThat(sessoes.count()).isOne();
     }
 
     @ParameterizedTest
