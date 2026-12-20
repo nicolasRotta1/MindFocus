@@ -111,7 +111,8 @@ async function checkHttp() {
   assert.deepEqual(habit, {
     id: habit.id, revisao: habit.revisao, registradoHoje: false, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
     progresso: 0, status: 'PENDENTE', streakAtual: 0,
-    dataConsulta: habit.dataConsulta, criadoEm: habit.criadoEm, atualizadoEm: habit.atualizadoEm,
+    dataConsulta: habit.dataConsulta, inicioPeriodo: habit.dataConsulta, fimPeriodo: habit.dataConsulta,
+    criadoEm: habit.criadoEm, atualizadoEm: habit.atualizadoEm,
   })
   assert.ok(habit.id && habit.criadoEm && habit.atualizadoEm)
   const path = '/habitos/' + habit.id
@@ -253,7 +254,7 @@ async function checkHabitEdit(page, frontend, database) {
       registradoHoje: true, revisao: saved.revisao, valorHoje: valor, streakAtual: Number(concluido), atualizadoEm: saved.atualizadoEm })
     const history = await api(path + '/historico-progresso?de=' + dataConsulta + '&ate=' + dataConsulta, token)
     assert.deepEqual(history.historico, [{
-      data: dataConsulta, valor, progresso, tipo: config.tipo, metaValor: config.metaValor, unidade: config.unidade,
+      data: dataConsulta, previsto: true, frequencia: 'DIARIO', valor, progresso, tipo: config.tipo, metaValor: config.metaValor, unidade: config.unidade,
     }])
     assert.deepEqual(await readRows(), before)
   }
@@ -272,7 +273,7 @@ async function checkHabitEdit(page, frontend, database) {
   assert.equal(current.status, 'PENDENTE')
   const renamed = await api(path, token, { nome: 'Leitura' }, 'PUT', 200, current.revisao)
   assert.deepEqual(renamed, { ...current, nome: 'Leitura', revisao: renamed.revisao, atualizadoEm: renamed.atualizadoEm })
-  await checkChanges(page, api, token, await api(path, token))
+  await checkChanges(page, database, api, token, await api(path, token))
   console.log('Edição em 4/10 e 10/10: cartão após recarga, API, histórico e registro único no MySQL OK')
   await checkCorrection(page, database, api, token)
 }
@@ -507,7 +508,7 @@ async function benchmark(page, frontend, database) {
       const { historico } = await (await response).json()
       assert.equal(historico.length, days)
       assert.deepEqual(historico.at(-1), { data: end, concluidos: 1, totalHabitos: 50, percentual: 2 })
-      assert.ok(historico.slice(0, -1).every(day => day.concluidos === 0))
+      assert.ok(historico.slice(0, -1).every(day => day.totalHabitos === 0 && day.concluidos === 0))
     })
     const path = '/api/habitos/dashboard/historico'
     assert.deepEqual(cost(rows), { [path]: firstRoutine[path] })

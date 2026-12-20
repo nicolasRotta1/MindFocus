@@ -56,19 +56,22 @@ export async function checkCalendar(page, frontend, database, api, token) {
   await api(path, token, { nome, tipo: 'SIM_NAO' }, 'PUT', 200, await revision())
   for (const route of [path + '/historico', path + '/historico-progresso', '/habitos/dashboard/historico']) {
     for (const query of ['de=2025-01-01&ate=2024-12-31', 'de=2025-02-29&ate=2025-03-01',
-      'de=2025-01-01', 'de=2000-01-01&ate=2025-01-01']) {
+      'de=2025-01-01', 'de=2099-01-01&ate=2099-01-02', 'de=2000-01-01&ate=2025-01-01']) {
       await api(route + '?' + query, token, undefined, 'GET', 400)
     }
   }
   const range = '?de=2024-12-31&ate=2025-01-01'
   const { historico } = await api(path + '/historico-progresso' + range, token)
   assert.deepEqual(historico, [
-    { data: '2024-12-31', valor: 4, progresso: 40, tipo: 'QUANTITATIVO', metaValor: 10, unidade: 'páginas' },
-    { data: '2025-01-01', valor: 20, progresso: 100, tipo: 'QUANTITATIVO', metaValor: 20, unidade: 'minutos' },
+    { data: '2024-12-31', previsto: true, frequencia: 'DIARIO', valor: 4, progresso: 40, tipo: 'QUANTITATIVO', metaValor: 10, unidade: 'páginas' },
+    { data: '2025-01-01', previsto: true, frequencia: 'DIARIO', valor: 20, progresso: 100, tipo: 'QUANTITATIVO', metaValor: 20, unidade: 'minutos' },
   ])
   assert.deepEqual((await api(path + '/stats', token)).historico, ['2025-01-01'])
   const totals = await api('/habitos/dashboard/historico' + range, token)
-  assert.deepEqual(totals.historico.map(d => d.concluidos), [0, 1])
+  assert.deepEqual(totals.historico, [
+    { data: '2024-12-31', concluidos: 0, totalHabitos: 1, percentual: 0 },
+    { data: '2025-01-01', concluidos: 1, totalHabitos: 1, percentual: 100 },
+  ])
 
   await page.goto(frontend + '/dashboard')
   const card = page.getByRole('article').filter({ hasText: nome })
@@ -92,7 +95,12 @@ export async function checkCalendar(page, frontend, database, api, token) {
   await page.fill('#startDate', '2000-01-01')
   await page.getByText('Selecione até 3.660 dias por consulta.').waitFor()
   await page.fill('#startDate', '2024-12-31')
-  await page.getByTitle('2025-01-01: 50%').waitFor()
+  await page.getByTitle('2025-01-01: 100%').waitFor()
+  await page.fill('#startDate', '2024-12-30')
+  await page.getByTitle('2024-12-30: sem meta').waitFor()
+  assert.equal(await page.locator('.history-stats strong').last().textContent(), '50%')
+  await page.fill('#startDate', '2024-12-31')
+  await page.getByTitle('2025-01-01: 100%').waitFor()
   await changePeriod(page, '/dashboard/historico')
   console.log('Intervalos inválidos e respostas fora de ordem nos dois históricos OK')
   await api(path, token, undefined, 'DELETE', 204, await revision())

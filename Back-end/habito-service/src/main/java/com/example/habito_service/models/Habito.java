@@ -2,11 +2,15 @@ package com.example.habito_service.models;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import org.hibernate.annotations.DynamicUpdate;
@@ -17,7 +21,10 @@ import com.example.habito_service.enums.TipoHabito;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.MapKeyColumn;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -63,6 +70,16 @@ public class Habito {
     @Column(nullable = false)
     private FrequenciaHabito frequencia = FrequenciaHabito.DIARIO;
 
+    // Nulo até a primeira troca. Cada entrada anterior vale até o início da próxima.
+    private LocalDate frequenciaDesde;
+
+    @ElementCollection
+    @CollectionTable(name = "frequencias_anteriores", joinColumns = @JoinColumn(name = "habito_id"))
+    @MapKeyColumn(name = "inicio")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "frequencia", nullable = false)
+    private Map<LocalDate, FrequenciaHabito> frequenciasAnteriores = new HashMap<>();
+
     @ManyToOne
     @JoinColumn(name = "usuario_id", nullable = false)
     @JsonIgnore
@@ -102,7 +119,8 @@ public class Habito {
     private String unidade;
 
     public Optional<HabitoConcluido> registroEm(LocalDate dia) {
-        return concluidoList.stream().filter(item -> dia.equals(item.getDate())).findFirst();
+        LocalDate fim = frequencia.fim(dia);
+        return concluidoList.stream().filter(item -> fim.equals(item.getDate())).findFirst();
     }
 
     public HabitoConcluido registrar(LocalDate dia, Double valor) {
@@ -115,7 +133,7 @@ public class Habito {
         }
 
         HabitoConcluido registro = registroEm(dia).orElseGet(() -> {
-            var novo = new HabitoConcluido(this, dia);
+            var novo = new HabitoConcluido(this, frequencia.fim(dia));
             concluidoList.add(novo);
             return novo;
         });
@@ -125,7 +143,7 @@ public class Habito {
     }
 
     public void desfazer(LocalDate dia) {
-        concluidoList.removeIf(item -> dia.equals(item.getDate()));
+        registroEm(dia).ifPresent(concluidoList::remove);
         recalcularProgresso(dia);
     }
 
@@ -153,9 +171,13 @@ public class Habito {
 
     public int sequencia(LocalDate hoje) {
         var datas = datasConcluidas();
-        int dias = 0;
-        while (datas.contains(hoje.minusDays(dias))) dias++;
-        return dias;
+        int periodos = 0;
+        LocalDate fim = frequencia.fim(hoje);
+        while ((frequenciaDesde == null || !fim.isBefore(frequenciaDesde)) && datas.contains(fim)) {
+            periodos++;
+            fim = frequencia.inicio(fim).minusDays(1);
+        }
+        return periodos;
     }
 
     public UUID getId() { return id; }
@@ -180,8 +202,50 @@ public class Habito {
         return frequencia;
     }
 
-    public void setFrequencia(FrequenciaHabito frequencia) {
-        this.frequencia = frequencia;
+    private LocalDate inicioFrequencia() {
+        return frequenciaDesde == null ? criadoEm.toLocalDate() : frequenciaDesde;
+    }
+
+    public LocalDate inicioPeriodo(LocalDate dia) {
+        var inicio = frequencia.inicio(dia);
+        return inicio.isBefore(inicioFrequencia()) ? inicioFrequencia() : inicio;
+    }
+
+    public void alterarFrequencia(FrequenciaHabito nova, LocalDate hoje) {
+        if (nova == null || nova == frequencia) return;
+        if (id == null && concluidoList.isEmpty()) {
+            frequencia = nova;
+            return;
+        }
+        LocalDate inicio = inicioFrequencia();
+        if (inicio.isBefore(hoje)) frequenciasAnteriores.put(inicio, frequencia);
+        // A mesma linha acompanha a troca. Nenhum período encerrado é reaberto.
+        registroEm(hoje).ifPresent(registro -> registro.mudarFechamento(nova.fim(hoje)));
+        frequencia = nova;
+        frequenciaDesde = hoje;
+    }
+
+    // Cada ciclo fechado entra na data de fechamento. Apenas o ciclo aberto aparece em hoje.
+    public void paraCadaMeta(LocalDate inicio, LocalDate fim, LocalDate hoje,
+                             BiConsumer<LocalDate, FrequenciaHabito> contar) {
+        var calendario = new TreeMap<>(frequenciasAnteriores);
+        calendario.put(inicioFrequencia(), frequencia);
+        for (var faixa : calendario.entrySet()) {
+            LocalDate desde = faixa.getKey();
+            if (desde.isAfter(fim)) break;
+            LocalDate proxima = calendario.higherKey(desde);
+            if (proxima != null && !proxima.isAfter(inicio)) continue;
+
+            FrequenciaHabito regra = faixa.getValue();
+            LocalDate dia = inicio.isAfter(desde) ? inicio : desde;
+            while (!dia.isAfter(fim)) {
+                LocalDate fechamento = regra.fim(dia);
+                LocalDate referencia = fechamento.isAfter(hoje) ? hoje : fechamento;
+                if (referencia.isAfter(fim) || (proxima != null && !referencia.isBefore(proxima))) break;
+                contar.accept(referencia, regra);
+                dia = fechamento.plusDays(1);
+            }
+        }
     }
 
     public Usuario getUsuario() {

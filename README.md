@@ -57,7 +57,7 @@ npm test
 npm test -- --local
 ```
 
-Cada execução cria um projeto Compose exclusivo com três usuários fictícios, banco e filas próprios. O teste cobre cadastro e login por e-mail ou telefone, edição do perfil em duas abas, exclusão, isolamento entre contas, falhas de rede, expiração simulada, logout, hábitos e histórico. Os [testes de registro diário](infra/tests/progress.mjs) conferem gravações concorrentes, correções, cliques repetidos e reversão da transação quando o MySQL rejeita uma atualização. O [teste de calendário](infra/tests/calendar.mjs) verifica a troca de meta, unidade e tipo entre datas, com o Chrome em UTC no perfil `default` e em `America/Sao_Paulo` no perfil `docker`. O [teste de notificações](infra/tests/recovery.mjs) interrompe o consumidor, verifica os eventos na fila e reinicia o serviço. Também cobre a leitura repetida, falhas na gravação, reentrega, envio à fila de erros e reprocessamento. Consulte os [contratos HTTP](Back-end/README.md) e o [comportamento do cliente](Front-end/README.md#autenticação). A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
+Cada execução cria um projeto Compose exclusivo com três usuários fictícios, banco e filas próprios. O teste cobre cadastro e login por e-mail ou telefone, edição do perfil em duas abas, exclusão, isolamento entre contas, falhas de rede, expiração simulada, logout, hábitos e histórico. Os [testes de progresso](infra/tests/progress.mjs) conferem o total único por período, trocas de frequência, gravações concorrentes, correções, cliques repetidos e reversão da transação quando o MySQL rejeita uma atualização. O [teste de calendário](infra/tests/calendar.mjs) verifica a troca de meta, unidade e tipo entre datas, com o Chrome em UTC no perfil `default` e em `America/Sao_Paulo` no perfil `docker`. O [teste de notificações](infra/tests/recovery.mjs) interrompe o consumidor, verifica os eventos na fila e reinicia o serviço. Também cobre a leitura repetida, falhas na gravação, reentrega, envio à fila de erros e reprocessamento. Consulte os [contratos HTTP](Back-end/README.md) e o [comportamento do cliente](Front-end/README.md#autenticação). A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
 
 `npm test` usa o perfil Spring `docker` e mede as consultas do dashboard e da rotina no build de produção. O teste compara GETs e SELECTs por rota com 1 e 50 hábitos, na abertura das duas telas e nas trocas de período de 7 e 30 dias com 50 hábitos. `npm test -- --local` repete os fluxos com o perfil padrão dos serviços, apontando para o mesmo tipo de infraestrutura descartável. Para usar o Edge, defina `BROWSER_CHANNEL=msedge`. Consulte as medições antes e depois na [etapa 4](PLAN.md#4-dashboard-e-histórico).
 
@@ -67,7 +67,7 @@ Cada serviço usa Flyway na inicialização e o Hibernate valida o resultado com
 
 | Serviço | Histórico | Tabelas gerenciadas |
 | --- | --- | --- |
-| [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `sessoes`, `habitos`, `habitos_concluidos` |
+| [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `sessoes`, `habitos`, `habitos_concluidos`, `frequencias_anteriores` |
 | [Notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_notification_history` | `notificacoes` |
 
 Use um banco exclusivo do MindFocus. A linha de base 0 permite que cada serviço aplique sua V1 mesmo quando o outro já criou tabelas. O Flyway verifica as migrações aplicadas e executa as pendentes. O Hibernate confere o mapeamento das entidades. A aplicação não verifica se existem tabelas de outros projetos nesse banco.
@@ -78,7 +78,9 @@ A [V3 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V3__r
 
 A [V4 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V4__sessoes.sql) registra as sessões no MySQL. Atualize as duas APIs juntas e entre novamente após a atualização. Os tokens anteriores não têm o identificador da sessão. As rotas privadas de notificações precisam da V4 de hábitos aplicada no banco comum.
 
-Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V5__descricao.sql` em hábitos. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
+A [V5 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V5__frequencias.sql) guarda o histórico de frequências. Antes dela, todos os registros eram diários. Em hábitos semanais ou mensais com registros, a V5 mantém os anteriores como diários e usa o último valor como total do período correspondente. Para hábitos sem registros, a frequência cadastrada vale desde a criação. Atualize o frontend e a API de hábitos juntos para exibir os [períodos e dias sem meta](Front-end/README.md#histórico).
+
+Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V6__descricao.sql` em hábitos. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
 
 Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/tests/migrations.mjs) cria um MySQL descartável, inicia os dois serviços, verifica as tabelas e confere se os históricos permanecem iguais após o reinício. O [cenário de sessões](infra/tests/sessions.mjs) usa o mesmo reinício para verificar uma sessão ativa e outra encerrada nas duas APIs. Execute separadamente de `npm test`, pois as suítes usam as mesmas portas. Para trocar as portas, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.
 
@@ -133,6 +135,6 @@ Em `Front-end`, use Node 20.19 na série 20 ou 22.12+ e execute `npm ci` e `npm 
 
 ## Mensageria
 
-Crie, edite e exclua um hábito. Abra o [sino no dashboard](Front-end/README.md#notificações-internas) para conferir um aviso por ação e marcar um deles como lido. A conclusão diária não gera aviso. O [contrato do RabbitMQ](Back-end/README.md#integração-com-rabbitmq) descreve a entrega e a recuperação de mensagens.
+Crie, edite e exclua um hábito. Abra o [sino no dashboard](Front-end/README.md#notificações-internas) para conferir um aviso por ação e marcar um deles como lido. Registrar progresso ou concluir uma meta não gera aviso. O [contrato do RabbitMQ](Back-end/README.md#integração-com-rabbitmq) descreve a entrega e a recuperação de mensagens.
 
 Em um broker novo, o projeto declara apenas `habito.criado.listener.queue` e `habito.criado.listener.queue.errors`. Volumes antigos preservam as filas duráveis e os vínculos anteriores. No [painel local](http://localhost:15672), em **Exchanges → mindfocus.event.exchange → Bindings**, use **Unbind** nos vínculos antigos de `mindfocus.notification.queue`, `mindfocus.habito.queue`, `mindfocus.audit.queue` e `mindfocus.schedule.queue`, se existirem. Isso interrompe as cópias sem apagar as mensagens ou alterar o MySQL. Mantenha o vínculo com `habito.criado.listener.queue`.

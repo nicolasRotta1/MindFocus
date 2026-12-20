@@ -21,7 +21,7 @@ export default function HeaderDashboard({ summary, busy, onAdd }: Props) {
         {totalHabitos > 0 && (
           <div className="daily" role="status">
             <div className="row">
-              <span>Hábitos concluídos hoje <b>{concluidosHoje} de {totalHabitos}</b></span>
+              <span>Metas atuais atingidas <b>{concluidosHoje} de {totalHabitos}</b></span>
               <strong>{percentualHoje}%</strong>
             </div>
             <div className="track"><div style={{ width: percentualHoje + '%' }} /></div>

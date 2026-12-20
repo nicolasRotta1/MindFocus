@@ -17,14 +17,15 @@ export default function ProgressSection({ summary, days, retry }: Props) {
   return (
     <aside className="surface week">
       <h2>Últimos 7 dias</h2>
-      <p>Percentual de hábitos concluídos</p>
+      <p>Metas atingidas por dia. Hoje inclui a semana e o mês em andamento.</p>
       {days ? (
         <div className="bars">
-          {days.map(({ data, progresso }) => {
+          {days.map(({ data, progresso, previsto }) => {
             const date = calendarDate(data);
+            const label = fullDate.format(date) + ', ' + (previsto ? progresso + '%' : 'sem metas');
             return (
-              <div key={data} title={fullDate.format(date)} aria-label={fullDate.format(date) + ', ' + progresso + '%'} role="img">
-                <b>{progresso}%</b>
+              <div key={data} title={label} aria-label={label} role="img">
+                <b>{previsto ? progresso + '%' : '—'}</b>
                 <div className="column"><div style={{ height: progresso + '%' }} /></div>
                 {weekday.format(date).replace('.', '')}
               </div>
@@ -37,8 +38,8 @@ export default function ProgressSection({ summary, days, retry }: Props) {
           <button onClick={retry}>Tentar novamente</button>
         </>
       )}
-      <div className="row">Maior sequência atual <strong>{summary.streakAtual} {summary.streakAtual === 1 ? 'dia' : 'dias'}</strong></div>
-      <div className="row">Conclusões desde segunda <strong>{summary.concluidosSemana}</strong></div>
+      <div className="row">Maior sequência atual <strong>{summary.streakAtual} {summary.streakAtual === 1 ? 'período' : 'períodos'}</strong></div>
+      <div className="row">Metas atingidas na semana <strong>{summary.concluidosSemana}</strong></div>
       <Link to="/rotina">Ver rotina <ArrowRight /></Link>
     </aside>
   );

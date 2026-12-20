@@ -34,7 +34,7 @@ O GET e o PUT bem-sucedidos retornam o cabeçalho `ETag`. Envie o valor completo
 { "nome": "Teste API", "email": "api@example.test", "telefone": "+5511900000001" }
 ```
 
-`GET /api/usuarios/{id}` aceita somente o próprio ID. `DELETE /api/usuarios/atual` retorna HTTP 204 e remove conta, sessões, hábitos e registros diários na mesma transação. As notificações ficam armazenadas no outro serviço com o UUID original.
+`GET /api/usuarios/{id}` aceita somente o próprio ID. `DELETE /api/usuarios/atual` retorna HTTP 204 e remove conta, sessões, hábitos e seus registros na mesma transação. As notificações ficam armazenadas no outro serviço com o UUID original.
 
 ## Erros do serviço de hábitos
 
@@ -71,6 +71,8 @@ As respostas de validação incluem mensagens por campo. Nos demais erros, `erro
   "registradoHoje": false,
   "revisao": "\"4acdc4cf-31e7-45f6-bb28-79d146388a12:2026-12-13:0\"",
   "dataConsulta": "2026-12-13",
+  "inicioPeriodo": "2026-12-13",
+  "fimPeriodo": "2026-12-13",
   "criadoEm": "2026-12-13T12:00:00",
   "atualizadoEm": "2026-12-13T12:00:00"
 }
@@ -92,21 +94,31 @@ Para renomear, basta enviar `{"nome":"Ler um livro"}` no PUT. Os campos omitidos
 
 Hábitos quantitativos precisam de uma meta positiva. A unidade é opcional. Para removê-la, envie uma string vazia. Ao mudar a meta na mesma unidade, o serviço preserva o valor e recalcula o percentual. A comparação da unidade ignora espaços nas extremidades.
 
-Se `registradoHoje` for verdadeiro, trocar o tipo ou a unidade exige confirmação, inclusive para valor zero. O PUT sem confirmação recebe HTTP 409 e preserva todos os dados. Após a confirmação, use `PUT /api/habitos/{id}?descartarRegistroHoje=true` com a mesma revisão. A edição remove apenas o registro incompatível de hoje e o hábito volta a ficar pendente. As datas anteriores preservam os valores e configurações. Sem registro de hoje, a troca é livre. Mudar para `SIM_NAO` remove a meta e a unidade.
+Se `registradoHoje` for verdadeiro, trocar o tipo ou a unidade exige confirmação, inclusive para valor zero. O PUT sem confirmação recebe HTTP 409 e preserva todos os dados. Após a confirmação, use `PUT /api/habitos/{id}?descartarRegistroHoje=true` com a mesma revisão. A edição remove apenas o registro incompatível do período atual e o hábito volta a ficar pendente. As datas anteriores preservam os valores e configurações. Sem registro no período atual, a troca é livre. Mudar para `SIM_NAO` remove a meta e a unidade.
 
 ```json
 { "nome": "Ler um livro", "tipo": "QUANTITATIVO", "frequencia": "DIARIO", "metaValor": 10, "unidade": "páginas" }
 ```
 
-## Registro diário
+## Registro por período
 
-O serviço usa um `Clock` com fuso `America/Sao_Paulo` por padrão. A propriedade Spring `mindfocus.fuso` aceita outro identificador, como `UTC`. A data de referência é a mesma para todos os usuários. O campo `dataConsulta` usa `YYYY-MM-DD`. Os campos `criadoEm` e `atualizadoEm` usam data e hora locais em ISO 8601, sem deslocamento. Ao consultar depois da meia-noite, um hábito sem registro no novo dia aparece pendente com progresso zero. A consulta usa os registros por data, mesmo se as colunas de resumo do hábito ainda refletirem a última gravação.
+O serviço usa um `Clock` com fuso `America/Sao_Paulo` por padrão. A propriedade Spring `mindfocus.fuso` aceita outro identificador, como `UTC`. A data de referência é a mesma para todos os usuários. O campo `dataConsulta` usa `YYYY-MM-DD`. Os campos `criadoEm` e `atualizadoEm` usam data e hora locais em ISO 8601, sem deslocamento. O serviço calcula a situação atual pelos registros, mesmo se o resumo persistido ainda refletir o último período.
 
-Para registrar ou corrigir o dia, faça um único `POST /api/habitos/{habitoId}/concluir`. O serviço valida o dono, bloqueia o hábito e salva o registro e o resumo na mesma transação. A chave única de hábito e data permite corrigir o valor sem criar outro registro. A rota separada de progresso foi removida.
+| Frequência | Período | Reinício |
+| --- | --- | --- |
+| `DIARIO` | Dia local | À meia-noite |
+| `SEMANAL` | Segunda-feira a domingo | Segunda-feira |
+| `MENSAL` | Primeiro ao último dia do mês | Dia 1 |
+
+`inicioPeriodo` e `fimPeriodo` são inclusivos. O primeiro período começa na criação ou na troca de frequência. A troca transfere o registro aberto compatível e inicia uma nova sequência. O calendário preserva as frequências e as metas dos períodos encerrados. Excluir o hábito remove também o histórico.
+
+A lista e a consulta individual mantêm os campos `registradoHoje` e `valorHoje` para indicar o registro do período aberto. A rota `/concluido-hoje` e o campo `concluidoHoje` das estatísticas também consideram esse período. No reinício, o hábito volta a aparecer pendente e sem valor até a próxima gravação.
+
+Para registrar ou corrigir o período atual, faça um único `POST /api/habitos/{habitoId}/concluir`. O serviço valida o dono, bloqueia o hábito e salva o registro e o resumo na mesma transação. O banco usa a data de fechamento em `habitos_concluidos.date`. A chave única de hábito e data mantém um só registro por período. A resposta mostra em `data` o dia da operação.
 
 - Em `SIM_NAO`, omita `valor`. A presença de um registro indica conclusão.
-- Em `QUANTITATIVO`, envie o total acumulado de hoje, por exemplo `?valor=4`. Um novo envio substitui o anterior. O valor deve ser finito e não negativo. Zero mantém um registro parcial. Valores acima da meta ficam salvos integralmente.
-- Para apagar o registro de hoje, use `POST /api/habitos/{habitoId}/desconcluir`. Repetir a operação mantém o dia pendente e sem registro.
+- Em `QUANTITATIVO`, envie o total do período, por exemplo `?valor=4`. Um novo envio substitui o anterior. O valor deve ser finito e não negativo. Zero mantém um registro parcial. Valores acima da meta ficam salvos integralmente.
+- Para apagar o registro do período atual, use `POST /api/habitos/{habitoId}/desconcluir`. Repetir a operação mantém o período pendente e sem registro.
 
 Exemplo de resposta para 4 de 10 páginas.
 
@@ -122,18 +134,18 @@ Exemplo de resposta para 4 de 10 páginas.
 }
 ```
 
-A lista e a consulta individual retornam o valor quantitativo em `valorHoje` quando registrado, inclusive zero. A sequência `streakAtual` conta dias consecutivos concluídos a partir de hoje. Apenas quem atingiu a meta recebe 100%. Um registro de 1 em 3 mantém o valor 1 e aparece como 33%. Um valor abaixo da meta fica em até 99%.
+A lista e a consulta individual retornam o valor quantitativo em `valorHoje` quando registrado, inclusive zero. A sequência `streakAtual` conta períodos consecutivos concluídos na frequência vigente, a partir do atual. Uma meta atual pendente zera a sequência. Apenas quem atingiu a meta recebe 100%. Um registro de 1 em 3 mantém o valor 1 e aparece como 33%. Um valor abaixo da meta fica em até 99%.
 
-Os filtros `status` e `concluido`, as estatísticas, o histórico de conclusões e os totais do dashboard seguem a mesma regra. Consulte `GET /api/habitos/{habitoId}/historico-progresso?de=2026-12-01&ate=2026-12-15` para incluir registros parciais. Dias sem registro têm progresso zero e omitem `valor`, `tipo`, `metaValor` e `unidade`. Um dia com registro traz o tipo salvo. Em hábitos quantitativos, a resposta inclui também a meta, o valor informado e a unidade, quando houver. O exemplo mostra dois itens de `historico` após mudar a configuração entre os dias.
+Os filtros `status` e `concluido`, as estatísticas, o histórico de conclusões e os totais do dashboard seguem a mesma regra. Consulte `GET /api/habitos/{habitoId}/historico-progresso?de=2026-12-01&ate=2026-12-15` para incluir registros parciais. Cada período encerrado aparece uma vez no fechamento. O aberto aparece na data de hoje, se ela estiver no intervalo. Com meta prevista, a resposta traz `previsto: true` e `frequencia`. Os demais dias recebem `previsto: false` e ficam fora da taxa. Dias sem registro têm progresso zero e omitem `valor`, `tipo`, `metaValor` e `unidade`. Um dia com registro traz o tipo salvo. Em hábitos quantitativos, a resposta inclui também a meta, o valor informado e a unidade, quando houver. O exemplo mostra dois itens de `historico` após mudar a configuração entre os dias.
 
 ```json
 [
-  { "data": "2024-12-31", "progresso": 40, "valor": 4, "tipo": "QUANTITATIVO", "metaValor": 10, "unidade": "páginas" },
-  { "data": "2025-01-01", "progresso": 100, "valor": 20, "tipo": "QUANTITATIVO", "metaValor": 20, "unidade": "minutos" }
+  { "data": "2024-12-31", "previsto": true, "frequencia": "DIARIO", "progresso": 40, "valor": 4, "tipo": "QUANTITATIVO", "metaValor": 10, "unidade": "páginas" },
+  { "data": "2025-01-01", "previsto": true, "frequencia": "DIARIO", "progresso": 100, "valor": 20, "tipo": "QUANTITATIVO", "metaValor": 20, "unidade": "minutos" }
 ]
 ```
 
-## Verificar se hábito foi concluído hoje
+## Verificar se a meta atual foi atingida
 
 ```
 GET /api/habitos/{habitoId}/concluido-hoje
@@ -175,7 +187,7 @@ Authorization: Bearer <token>
 
 ## Histórico de conclusão por período
 
-Os históricos de conclusão, progresso e dashboard aceitam datas ISO `AAAA-MM-DD` entre os anos 1000 e 9999. O período inclui as duas datas. A API retorna HTTP 400 para datas inválidas, ausência de uma das datas, intervalos invertidos ou consultas com mais de 3.660 dias. Para períodos maiores, divida a consulta em intervalos menores.
+Os históricos de conclusão, progresso e dashboard aceitam datas ISO `AAAA-MM-DD` desde o ano 1000 até hoje no fuso do serviço. O período inclui as duas datas. A API retorna HTTP 400 para datas inválidas, ausência de uma das datas, intervalos invertidos ou consultas com mais de 3.660 dias. Para períodos maiores, divida a consulta em intervalos menores.
 
 ```
 GET /api/habitos/{habitoId}/historico?de=2025-01-01&ate=2025-01-31
@@ -204,7 +216,7 @@ Authorization: Bearer <token>
 
 ## Dashboard (estatísticas globais)
 
-O painel Hoje e o gráfico usam o resumo de todos os hábitos do usuário, independentemente dos filtros. O campo `streakAtual` representa a maior sequência atual entre os hábitos. As rotas `/dashboard/usuario` e `/dashboard/overview` retornam o mesmo resumo.
+O painel Hoje e o gráfico usam o resumo de todos os hábitos do usuário, independentemente dos filtros. O campo `streakAtual` representa a maior sequência atual em número de períodos. `concluidosHoje` e `percentualHoje` consideram as metas abertas. `concluidosSemana` conta as conclusões com data de referência desde segunda-feira, incluindo as metas abertas já atingidas. `concluidasEsteMes` nas estatísticas segue a mesma regra desde o dia 1. As rotas `/dashboard/usuario` e `/dashboard/overview` retornam o mesmo resumo.
 
 ```
 GET /api/habitos/dashboard/overview
@@ -238,7 +250,7 @@ Authorization: Bearer <token>
 }
 ```
 
-O denominador é o total atual de hábitos da conta, inclusive nos dias sem registros. O banco agrupa as conclusões por data dentro do período. A sequência atual considera os dias consecutivos com meta atingida até hoje, mesmo que comece antes da semana ou do intervalo exibido.
+Em cada data, `totalHabitos` conta somente hábitos da conta com meta prevista naquele dia, a partir da criação. `concluidos` conta as metas atingidas entre elas. O percentual usa divisão inteira. Quando não há metas, os três campos valem zero e a interface exclui a data do cálculo da taxa. A rotina considera completo o dia com pelo menos uma meta e todas atingidas.
 
 ## Códigos de resposta
 
@@ -288,7 +300,7 @@ Consultar ou marcar um aviso de outra conta retorna HTTP 403. Um ID inexistente 
 
 ## Integração com RabbitMQ
 
-Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/RabbitMQ/HabitoProducer.java) publica um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. A conclusão diária não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
+Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/RabbitMQ/HabitoProducer.java) publica um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. Concluir uma meta não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
 
 O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habitoId`, `usuarioId`, `nome`, `userEmail` opcional, `evento` e `timestamp` local. A gravação da notificação interna usa o UUID do evento como chave primária. Reentregas mantêm o estado de leitura. Mensagens antigas sem versão nem ID usam um UUID calculado a partir de usuário, hábito, ação, instante e nome. Dois eventos legados idênticos são indistinguíveis. A regra só vale para mensagens processadas pelo novo consumidor.
 

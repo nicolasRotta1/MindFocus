@@ -87,6 +87,8 @@ async function rehearse(page, frontend, width) {
   await fits()
   await page.getByRole('link', { name: 'Rotina' }).click()
   await page.locator('.history-day').first().waitFor()
+  assert.equal(await page.locator('.history-stats strong').last().textContent(), '100%')
+  assert.equal(await page.locator('.history-date-item').count(), 1)
   await fits()
   await page.getByRole('link', { name: 'Hoje' }).click()
   const bell = button('Notificações')

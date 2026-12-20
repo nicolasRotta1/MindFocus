@@ -31,6 +31,7 @@ public class HabitoConcluido {
     @JoinColumn(name = "habito_id", nullable = false)
     private Habito habito;
 
+    // O fechamento identifica o período, inclusive enquanto ele ainda está aberto.
     @Column(name = "date", nullable = false)
     private LocalDate date;
 
@@ -53,6 +54,7 @@ public class HabitoConcluido {
     public UUID getId() { return id; }
     public LocalDate getDate() { return date; }
     public Double getValor() { return valor; }
+    void mudarFechamento(LocalDate fim) { this.date = fim; }
     void setValor(Double valor) { this.valor = valor; }
 
     public TipoHabito getTipo() { return tipo; }

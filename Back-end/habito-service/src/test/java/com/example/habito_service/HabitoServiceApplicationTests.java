@@ -4,6 +4,7 @@ import com.example.habito_service.Exception.GlobalExceptionHandler;
 import org.springframework.context.ApplicationEventPublisher;
 import com.example.habito_service.dto.HabitoRequest;
 import com.example.habito_service.dto.ProgressHistoryDTO;
+import com.example.habito_service.enums.FrequenciaHabito;
 import com.example.habito_service.enums.StatusHabito;
 import com.example.habito_service.enums.TipoHabito;
 import com.example.habito_service.models.Usuario;
@@ -161,20 +162,91 @@ class HabitoServiceApplicationTests {
         assertThat(editado.progresso()).isEqualTo(50);
         em.clear();
 
-        var anterior = new ProgressHistoryDTO(ontem, 100, 10.0, TipoHabito.QUANTITATIVO, 10.0, "páginas");
+        var anterior = new ProgressHistoryDTO(ontem, true, FrequenciaHabito.DIARIO, 100, 10.0, TipoHabito.QUANTITATIVO, 10.0, "páginas");
         assertThat(diario.getProgressHistory(id, ontem, hoje)).containsExactly(anterior,
-                new ProgressHistoryDTO(hoje, 50, 10.0, TipoHabito.QUANTITATIVO, 20.0, "páginas"));
+                new ProgressHistoryDTO(hoje, true, FrequenciaHabito.DIARIO, 50, 10.0, TipoHabito.QUANTITATIVO, 20.0, "páginas"));
         assertThat(diario.habitoStats(id).historico()).containsExactly(ontem);
         var simples = habitos.atualizarHabito(id, new HabitoRequest("Ler", TipoHabito.SIM_NAO, null, null, null),
                 editado.revisao(), true);
         em.clear();
         assertThat(diario.getProgressHistory(id, ontem, hoje)).containsExactly(anterior,
-                ProgressHistoryDTO.doDia(hoje, null));
+                ProgressHistoryDTO.doDia(hoje, FrequenciaHabito.DIARIO, null));
         diario.registrarHoje(id, null, simples.revisao());
         assertThat(diario.getProgressHistory(id, ontem, hoje)).containsExactly(anterior,
-                new ProgressHistoryDTO(hoje, 100, null, TipoHabito.SIM_NAO, null, null));
+                new ProgressHistoryDTO(hoje, true, FrequenciaHabito.DIARIO, 100, null, TipoHabito.SIM_NAO, null, null));
         diario.desfazerHoje(id, habitos.consultarHabito(id).revisao());
         assertThat(diario.getHistory(id, ontem, hoje)).containsExactly(ontem);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SEMANAL, 2026-12-28, 2027-01-03", "MENSAL, 2024-02-01, 2024-02-29"})
+    @Transactional
+    void totalUnicoPorPeriodoComViradaETrocaDeFrequencia(FrequenciaHabito frequencia, LocalDate inicio,
+            LocalDate fim, @Autowired UsuarioRepository contas, @Autowired HabitoRepository repo,
+            @Autowired HabitoConcluidoRepository registros, @Autowired EntityManager em) {
+        var usuarios = mock(UsuarioService.class);
+        var usuario = contas.save(new Usuario("Teste", "periodos@example.test", null, "inativo"));
+        when(usuarios.buscarUsuarioLogado()).thenReturn(usuario);
+        when(usuarios.idUsuarioLogado()).thenReturn(usuario.getId());
+        var zona = ZoneId.of("America/Sao_Paulo");
+        var clock = mock(Clock.class);
+        when(clock.getZone()).thenReturn(zona);
+        when(clock.instant()).thenReturn(inicio.atStartOfDay(zona).toInstant());
+        var habitos = new HabitoService(repo, registros, usuarios, mock(ApplicationEventPublisher.class), clock);
+        var progresso = new HabitoConcluidoService(habitos, repo, registros, usuarios, clock);
+        var criado = habitos.criarHabito(new HabitoRequest("Ler", TipoHabito.QUANTITATIVO, frequencia, 10.0, "páginas"));
+        var id = criado.id();
+        assertThat(criado.fimPeriodo()).isEqualTo(fim);
+        var parcial = progresso.registrarHoje(id, 4.0, criado.revisao());
+        em.clear();
+
+        var meio = inicio.plusDays(2);
+        when(clock.instant()).thenReturn(meio.atStartOfDay(zona).toInstant());
+        var atual = habitos.consultarHabito(id);
+        assertThat(atual.inicioPeriodo()).isEqualTo(inicio);
+        assertThat(atual.valorHoje()).isEqualTo(4.0);
+        var correcao = progresso.registrarHoje(id, 10.0, atual.revisao());
+        assertThat(correcao.conclusaoId()).isEqualTo(parcial.conclusaoId());
+        assertThat(correcao.valor()).isEqualTo(10.0);
+        assertThat(progresso.getHistory(id, inicio, meio)).containsExactly(meio);
+        assertThat(progresso.getHistory(id, inicio, meio.minusDays(1))).isEmpty();
+        assertThat(progresso.getProgressHistory(id, inicio, meio)).extracting(ProgressHistoryDTO::previsto)
+                .containsExactly(false, false, true);
+        assertThat(progresso.resumo().concluidosSemana()).isOne();
+        assertThatThrownBy(() -> progresso.getProgressHistory(id, inicio, fim))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        var seguinte = fim.plusDays(1);
+        when(clock.instant()).thenReturn(seguinte.atStartOfDay(zona).toInstant());
+        em.clear();
+        var vazio = habitos.consultarHabito(id);
+        assertThat(vazio.inicioPeriodo()).isEqualTo(seguinte);
+        assertThat(vazio.registradoHoje()).isFalse();
+        assertThat(vazio.streakAtual()).isZero();
+        assertThat(progresso.resumo().concluidosHoje()).isZero();
+        assertThat(progresso.historicoDashboard(fim.minusDays(1), seguinte).historico()).containsExactly(
+                new HabitoConcluidoService.ResumoDia(fim.minusDays(1), 0, 0, 0),
+                new HabitoConcluidoService.ResumoDia(fim, 1, 1, 100),
+                new HabitoConcluidoService.ResumoDia(seguinte, 0, 1, 0));
+        assertThat(progresso.registrarHoje(id, 12.0, vazio.revisao()).streakAtual()).isEqualTo(2);
+        assertThat(habitos.listarHabitosDoUsuario(null, null, StatusHabito.CONCLUIDO, frequencia,
+                true, null, null, null, null)).containsExactly(habitos.consultarHabito(id));
+        assertThat(progresso.resumo().streakAtual()).isEqualTo(2);
+
+        var diario = habitos.atualizarHabito(id, new HabitoRequest("Ler", null, FrequenciaHabito.DIARIO, null, null),
+                habitos.consultarHabito(id).revisao(), false);
+        em.clear();
+        assertThat(diario.valorHoje()).isEqualTo(12.0);
+        assertThat(progresso.resumo().streakAtual()).isOne();
+        assertThat(progresso.getProgressHistory(id, inicio, seguinte)).filteredOn(ProgressHistoryDTO::previsto)
+                .extracting(ProgressHistoryDTO::frequencia).containsExactly(frequencia, FrequenciaHabito.DIARIO);
+        progresso.desfazerHoje(id, diario.revisao());
+        em.flush();
+        em.clear();
+        assertThat(progresso.habitoStats(id).historico()).containsExactly(fim);
+        assertThat(progresso.historicoDashboard(inicio, seguinte).historico())
+                .filteredOn(d -> d.totalHabitos() > 0).extracting(HabitoConcluidoService.ResumoDia::data)
+                .containsExactly(fim, seguinte);
     }
 
     @Test
@@ -231,11 +303,15 @@ class HabitoServiceApplicationTests {
         assertThat(diario.resumo().totalHabitos()).isZero();
         assertThat(diario.resumo().concluidosHoje()).isZero();
 
-        var leitura = habitos.buscarPorId(habitos.criarHabito(pedido).id());
+        var antes = Clock.offset(clock, java.time.Duration.ofDays(-42));
+        var cadastro = new HabitoService(repo, registros, usuarios, mock(ApplicationEventPublisher.class), antes);
+        var leitura = habitos.buscarPorId(cadastro.criarHabito(pedido).id());
         leitura.registrar(hoje.minusDays(42), 10.0);
         leitura.registrar(hoje.minusDays(41), 9.99);
         for (int i = 40; i >= 0; i--) leitura.registrar(hoje.minusDays(i), 10.0);
-        var caminhada = habitos.buscarPorId(habitos.criarHabito(
+        var ontem = Clock.offset(clock, java.time.Duration.ofDays(-1));
+        var vespera = new HabitoService(repo, registros, usuarios, mock(ApplicationEventPublisher.class), ontem);
+        var caminhada = habitos.buscarPorId(vespera.criarHabito(
                 new HabitoRequest("Caminhar", TipoHabito.SIM_NAO, null, null, null)).id());
         caminhada.registrar(hoje.minusDays(1), null);
         em.flush();
@@ -250,7 +326,11 @@ class HabitoServiceApplicationTests {
         });
         assertThat(diario.resumo()).isEqualTo(new HabitoConcluidoService.Resumo(
                 usuario.getId(), 2, 1, 4, 50, 41, hoje));
-        assertThat(diario.historicoDashboard(hoje.minusDays(1), hoje).historico()).containsExactly(
+        assertThat(diario.historicoDashboard(hoje.minusDays(43), hoje.minusDays(42)).historico()).containsExactly(
+                new HabitoConcluidoService.ResumoDia(hoje.minusDays(43), 0, 0, 0),
+                new HabitoConcluidoService.ResumoDia(hoje.minusDays(42), 1, 1, 100));
+        assertThat(diario.historicoDashboard(hoje.minusDays(2), hoje).historico()).containsExactly(
+                new HabitoConcluidoService.ResumoDia(hoje.minusDays(2), 1, 1, 100),
                 new HabitoConcluidoService.ResumoDia(hoje.minusDays(1), 2, 2, 100),
                 new HabitoConcluidoService.ResumoDia(hoje, 1, 2, 50));
         assertThat(diario.getHistory(leitura.getId(), hoje.minusDays(1), hoje))

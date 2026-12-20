@@ -56,10 +56,9 @@ public class HabitoService {
         Usuario usuario = usuarioService.buscarUsuarioLogado();
         Habito habito = new Habito();
         habito.setUsuario(usuario);
-        aplicarConfiguracao(habito, dto);
-
         LocalDateTime agora = LocalDateTime.now(clock);
         habito.setCriadoEm(agora);
+        aplicarConfiguracao(habito, dto, agora.toLocalDate());
         habito.setAtualizadoEm(agora);
         Habito salvo = habitoRepository.save(habito);
 
@@ -92,13 +91,14 @@ public class HabitoService {
         var habitos = habitoRepository.findAll(spec);
         if (habitos.isEmpty()) return List.of();
 
-        var doDia = registros.registrosHoje(usuarioId, hoje).stream()
+        var doPeriodo = registros.registrosHoje(usuarioId, hoje).stream()
                 .collect(Collectors.toMap(RegistroHoje::getHabitoId, RegistroHoje::getRegistro));
-        var sequencias = registros.totaisPorHabito(usuarioId, hoje, hoje.with(DayOfWeek.MONDAY)).stream()
+        var sequencias = registros.totaisPorHabito(usuarioId, hoje, hoje.with(DayOfWeek.MONDAY),
+                hoje.with(DayOfWeek.SUNDAY)).stream()
                 .collect(Collectors.toMap(TotaisHabito::getHabitoId, TotaisHabito::getSequencia));
 
         return habitos.stream()
-                .map(h -> HabitoResponse.fromEntity(h, hoje, Optional.ofNullable(doDia.get(h.getId())),
+                .map(h -> HabitoResponse.fromEntity(h, hoje, Optional.ofNullable(doPeriodo.get(h.getId())),
                         sequencias.getOrDefault(h.getId(), 0)))
                 .filter(h -> status == null || h.status() == status)
                 .filter(h -> concluido == null || h.concluido() == concluido)
@@ -118,7 +118,7 @@ public class HabitoService {
                 .orElseThrow(() -> new HabitoNotFoundException("Hábito não encontrado para este usuário"));
     }
 
-    // Serializa edições e registros do mesmo hábito, mesmo antes de existir uma linha do dia.
+    // Serializa edições e registros do mesmo hábito, mesmo antes de existir um registro do período.
     public Habito buscarParaAtualizar(UUID id, String revisao) {
         UUID usuarioId = usuarioService.buscarUsuarioLogado().getId();
         Habito habito = habitoRepository.findForUpdateByIdAndUsuarioId(id, usuarioId)
@@ -138,10 +138,10 @@ public class HabitoService {
         return habito;
     }
 
-    private void aplicarConfiguracao(Habito habito, HabitoRequest dto) {
+    private void aplicarConfiguracao(Habito habito, HabitoRequest dto, LocalDate hoje) {
         habito.setNome(dto.nome().strip());
         if (dto.tipo() != null) habito.setTipo(dto.tipo());
-        if (dto.frequencia() != null) habito.setFrequencia(dto.frequencia());
+        habito.alterarFrequencia(dto.frequencia(), hoje);
 
         if (habito.getTipo() == TipoHabito.SIM_NAO) {
             habito.setMetaValor(null);
@@ -163,11 +163,11 @@ public class HabitoService {
         Habito habito = buscarParaAtualizar(id, revisao);
         LocalDateTime agora = habito.getAtualizadoEm();
         LocalDate hoje = agora.toLocalDate();
-        aplicarConfiguracao(habito, dto);
+        aplicarConfiguracao(habito, dto, hoje);
         if (habito.registroIncompativel(hoje)) {
             if (!descartarRegistroHoje) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
-                        "Para mudar o tipo ou a unidade, confirme a remoção do registro de hoje.");
+                        "Para mudar o tipo ou a unidade, confirme a remoção do registro do período atual.");
             }
             habito.desfazer(hoje);
         } else {

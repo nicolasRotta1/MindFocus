@@ -21,7 +21,7 @@ Abra [localhost:5173](http://localhost:5173). A ilustração da serra e as [font
 | --- | --- |
 | `/` e `/landingPage` | Página inicial com exemplo de leitura sem persistência |
 | `/cadastro` e `/login` | [Formulários de acesso](src/pages/Access/Access.tsx) |
-| `/dashboard` | Hoje, com registro diário e avisos. `/meus-habitos` redireciona para este painel |
+| `/dashboard` | Hoje, com metas do período atual e avisos. `/meus-habitos` redireciona para este painel |
 | `/rotina` | Calendário de todos os hábitos |
 | `/habits/:id/history` | Histórico de um hábito |
 | `/profile` | Edição e exclusão do perfil |
@@ -37,23 +37,27 @@ VITE_API_BASE_URL=http://localhost:8080
 VITE_NOTIFICATION_BASE_URL=http://localhost:8090
 ```
 
-## Progresso de hoje
+## Progresso por período
 
-O painel mostra quantos hábitos atingiram a meta hoje. **Filtros** combina tipo, frequência e status sobre a lista carregada e mantém o resumo global. O gráfico mostra os últimos sete dias até a data da API. O total de conclusões da semana começa na segunda-feira. A maior sequência atual corresponde ao hábito com mais dias consecutivos até hoje.
+**Hoje** mostra as metas ativas de todos os hábitos. **Filtros** combina tipo, frequência e status sobre a lista carregada e mantém o resumo global. O gráfico mostra os últimos sete dias até a data da API. A contagem semanal inclui as metas encerradas desde segunda-feira e as metas atuais atingidas. A maior sequência conta períodos consecutivos, na frequência de cada hábito.
 
-No cartão quantitativo, use **Registrar progresso** e informe o total de hoje. **Corrigir progresso** substitui o total, inclusive depois de atingir a meta. O ícone de seta circular **Desregistrar** remove o registro do dia. Em hábitos de sim ou não, use **Concluir** e **Desconcluir**.
+Em **Registrar progresso**, informe o total do dia, da semana ou do mês. Por exemplo, se você já registrou 4 páginas nesta semana e leu mais 3, use **Corrigir progresso** e informe 7. **Desregistrar** remove o total do período em aberto. Para hábitos de sim ou não, use **Concluir** e **Desconcluir** uma vez por período.
 
-A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/README.md#registro-diário). Se a gravação falhar, o dashboard mostra o erro e tenta recarregar os dados salvos.
+O registro diário reinicia à meia-noite, o semanal na segunda-feira e o mensal no dia 1, no fuso da API. O cartão indica até quando vale a meta semanal ou mensal.
 
-Ao editar o nome, a frequência ou a meta na mesma unidade, o valor registrado permanece. Metas positivas aceitam casas decimais. Se houver registro hoje, trocar o tipo ou a unidade exige marcar a opção **Remover o registro de hoje** antes de salvar. Cancele para manter o hábito como está. A troca preserva as datas anteriores.
+A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/README.md#registro-por-período). Se a gravação falhar, o dashboard mostra o erro e tenta recarregar os dados salvos.
+
+Editar o nome ou a meta na mesma unidade mantém o valor registrado. Metas positivas aceitam casas decimais. Trocar a frequência inicia outra sequência hoje e leva o registro atual para o novo período. Se houver registro, trocar o tipo ou a unidade exige marcar a opção de remoção antes de salvar. Os períodos encerrados permanecem no histórico.
 
 O cartão envia a [revisão do hábito](../Back-end/README.md#revisão-do-hábito) exibido. Se outra aba salvar primeiro ou o dia mudar, o painel avisa, fecha a edição desatualizada e busca os dados atuais. Confira o cartão antes de informar o valor novamente.
 
 ## Histórico
 
-Em **Ver Histórico**, consulte o valor e a meta de cada dia. A seleção inicial termina em `dataConsulta` e a tela exibe apenas dias a partir da criação do hábito. Em **Rotina**, consulte o percentual diário de hábitos concluídos. A rotina abre nos últimos 31 dias, com o período informado pela API.
+Em **Ver Histórico**, a taxa mostra a parcela de metas atingidas no intervalo selecionado. A contagem começa na criação do hábito. Em **Rotina**, cada data mostra quantas metas previstas foram atingidas. A taxa divide os dias com todas as metas atingidas pelo número de dias com metas. A rotina abre nos últimos 31 dias.
 
-Os filtros aceitam até 3.660 dias por consulta. Ao trocar as datas rapidamente, vale a última seleção. A tela usa as datas de calendário da API mesmo quando o navegador está em outro fuso. Cada mês do período tem seu próprio calendário.
+Uma meta semanal aparece no domingo e uma mensal no último dia do mês. Enquanto estiverem em andamento, as duas aparecem só na data de hoje. Dias sem meta ficam fora das taxas. Um traço indica que o intervalo inteiro ficou sem meta. Excluir um hábito remove seus registros da rotina.
+
+Os filtros aceitam até 3.660 dias por consulta, sem datas futuras. Ao trocar as datas rapidamente, vale a última seleção. A tela usa as datas de calendário da API mesmo quando o navegador está em outro fuso. Cada mês do período tem seu próprio calendário.
 
 ## Notificações internas
 
@@ -61,7 +65,7 @@ Abra o sino no dashboard para consultar os avisos de criação, edição e exclu
 
 A API informa o instante de criação do aviso em UTC. O sino exibe a data e a hora no fuso do navegador. A data de referência dos hábitos continua sendo a do serviço de hábitos.
 
-A entrega é assíncrona. O dashboard consulta o contador ao abrir e após essas três operações. Abrir o sino atualiza a lista e a contagem. A conclusão diária não gera aviso. Não há lembretes agendados ou envio por e-mail.
+A entrega é assíncrona. O dashboard consulta o contador ao abrir e após essas três operações. Abrir o sino atualiza a lista e a contagem. Concluir uma meta não gera aviso. Não há lembretes agendados ou envio por e-mail.
 
 ## Autenticação
 

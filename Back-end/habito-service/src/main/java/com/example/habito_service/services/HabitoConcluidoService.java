@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.example.habito_service.dto.HabitoStats;
 import com.example.habito_service.dto.ProgressHistoryDTO;
+import com.example.habito_service.enums.FrequenciaHabito;
 import com.example.habito_service.models.Habito;
 import com.example.habito_service.models.HabitoConcluido;
 import com.example.habito_service.repositories.HabitoConcluidoRepository;
@@ -40,18 +42,18 @@ public class HabitoConcluidoService {
         this.usuarios = usuarios;
     }
 
-    public record RegistroDiario(UUID conclusaoId, LocalDate data, Double valor, int progresso,
+    public record RegistroPeriodo(UUID conclusaoId, LocalDate data, Double valor, int progresso,
                                  boolean concluido, int streakAtual, String mensagem) {}
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RegistroDiario registrarHoje(UUID id, Double valor, String revisao) {
+    public RegistroPeriodo registrarHoje(UUID id, Double valor, String revisao) {
         Habito habito = habitos.buscarParaAtualizar(id, revisao);
         LocalDate hoje = habito.getAtualizadoEm().toLocalDate();
         var registro = habito.registrar(hoje, valor);
         repository.flush();
-        return new RegistroDiario(registro.getId(), hoje, registro.getValor(), registro.percentual(),
+        return new RegistroPeriodo(registro.getId(), hoje, registro.getValor(), registro.percentual(),
                 registro.atingiuMeta(), habito.sequencia(hoje),
-                registro.atingiuMeta() ? "Hábito concluído hoje com sucesso!" : "Progresso registrado.");
+                registro.atingiuMeta() ? "Meta do período concluída!" : "Progresso registrado.");
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -62,25 +64,38 @@ public class HabitoConcluidoService {
 
     public boolean concluidoHoje(UUID id) {
         LocalDate hoje = LocalDate.now(clock);
-        return !getHistory(id, hoje, hoje).isEmpty();
+        return !getHistory(id, hoje, hoje, hoje).isEmpty();
     }
 
-    private void validarPeriodo(LocalDate inicio, LocalDate fim) {
-        if (inicio.getYear() < 1000 || fim.getYear() > 9999 || inicio.isAfter(fim)
+    private void validarPeriodo(LocalDate inicio, LocalDate fim, LocalDate hoje) {
+        if (inicio.getYear() < 1000 || fim.isAfter(hoje) || inicio.isAfter(fim)
                 || ChronoUnit.DAYS.between(inicio, fim) >= MAX_DIAS_HISTORICO) {
             throw new IllegalArgumentException("Período de histórico inválido.");
         }
     }
 
-    private List<HabitoConcluido> registrosNoPeriodo(UUID id, LocalDate inicio, LocalDate fim) {
-        validarPeriodo(inicio, fim);
-        habitos.buscarPorId(id);
-        return registros.findByHabitoIdAndDateBetweenOrderByDate(id, inicio, fim);
+    // O fechamento de uma semana pode cair no próximo mês.
+    private LocalDate limiteConsulta(LocalDate fim, LocalDate hoje) {
+        if (!fim.equals(hoje)) return fim;
+        LocalDate domingo = hoje.with(DayOfWeek.SUNDAY);
+        LocalDate ultimo = hoje.with(TemporalAdjusters.lastDayOfMonth());
+        return domingo.isAfter(ultimo) ? domingo : ultimo;
+    }
+
+    private LocalDate referencia(LocalDate fechamento, LocalDate hoje) {
+        return fechamento.isAfter(hoje) ? hoje : fechamento;
     }
 
     public List<LocalDate> getHistory(UUID id, LocalDate inicio, LocalDate fim) {
-        return registrosNoPeriodo(id, inicio, fim).stream().filter(HabitoConcluido::atingiuMeta)
-                .map(HabitoConcluido::getDate).toList();
+        return getHistory(id, inicio, fim, LocalDate.now(clock));
+    }
+
+    private List<LocalDate> getHistory(UUID id, LocalDate inicio, LocalDate fim, LocalDate hoje) {
+        validarPeriodo(inicio, fim, hoje);
+        habitos.buscarPorId(id);
+        return registros.findByHabitoIdAndDateBetweenOrderByDate(id, inicio, limiteConsulta(fim, hoje))
+                .stream().filter(HabitoConcluido::atingiuMeta)
+                .map(r -> referencia(r.getDate(), hoje)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -88,18 +103,25 @@ public class HabitoConcluidoService {
         Habito habito = habitos.buscarPorId(id);
         LocalDate hoje = LocalDate.now(clock);
         LocalDate inicioMes = hoje.withDayOfMonth(1);
-        var datas = habito.datasConcluidas().stream().filter(d -> !d.isAfter(hoje)).sorted().toList();
+        var datas = habito.datasConcluidas().stream().map(d -> referencia(d, hoje)).sorted().toList();
         long noMes = datas.stream().filter(d -> !d.isBefore(inicioMes)).count();
         return new HabitoStats(id, habito.getNome(), habito.sequencia(hoje), datas.contains(hoje),
                 datas.size(), noMes, datas, hoje);
     }
 
+    @Transactional(readOnly = true)
     public List<ProgressHistoryDTO> getProgressHistory(UUID id, LocalDate inicio, LocalDate fim) {
+        LocalDate hoje = LocalDate.now(clock);
+        validarPeriodo(inicio, fim, hoje);
+        var previstos = new HashMap<LocalDate, FrequenciaHabito>();
+        habitos.buscarPorId(id).paraCadaMeta(inicio, fim, hoje, previstos::put);
         Map<LocalDate, HabitoConcluido> porDia = new HashMap<>();
-        for (var registro : registrosNoPeriodo(id, inicio, fim)) porDia.put(registro.getDate(), registro);
+        for (var registro : registros.findByHabitoIdAndDateBetweenOrderByDate(id, inicio, limiteConsulta(fim, hoje))) {
+            porDia.put(referencia(registro.getDate(), hoje), registro);
+        }
         List<ProgressHistoryDTO> dias = new ArrayList<>();
         for (LocalDate dia = inicio; !dia.isAfter(fim); dia = dia.plusDays(1)) {
-            dias.add(ProgressHistoryDTO.doDia(dia, porDia.get(dia)));
+            dias.add(ProgressHistoryDTO.doDia(dia, previstos.get(dia), porDia.get(dia)));
         }
         return dias;
     }
@@ -115,7 +137,8 @@ public class HabitoConcluidoService {
         long dia = 0;
         long semana = 0;
         int sequencia = 0;
-        for (var habito : registros.totaisPorHabito(usuarioId, hoje, hoje.with(DayOfWeek.MONDAY))) {
+        for (var habito : registros.totaisPorHabito(usuarioId, hoje, hoje.with(DayOfWeek.MONDAY),
+                hoje.with(DayOfWeek.SUNDAY))) {
             if (habito.getSequencia() > 0) dia++;
             semana += habito.getSemana();
             sequencia = Math.max(sequencia, habito.getSequencia());
@@ -129,21 +152,26 @@ public class HabitoConcluidoService {
 
     @Transactional(readOnly = true)
     public Historico historicoDashboard(LocalDate inicio, LocalDate fim) {
+        LocalDate hoje = LocalDate.now(clock);
         if (inicio == null && fim == null) {
-            fim = LocalDate.now(clock);
+            fim = hoje;
             inicio = fim.minusDays(30);
         } else if (inicio == null || fim == null) {
             throw new IllegalArgumentException("Informe as duas datas do período.");
         }
-        validarPeriodo(inicio, fim);
+        validarPeriodo(inicio, fim, hoje);
         UUID usuarioId = usuarios.idUsuarioLogado();
-        int total = repository.countByUsuarioId(usuarioId);
+        Map<LocalDate, Integer> previstas = new HashMap<>();
+        for (var habito : repository.calendarioDoUsuario(usuarioId)) {
+            habito.paraCadaMeta(inicio, fim, hoje, (data, frequencia) -> previstas.merge(data, 1, Integer::sum));
+        }
         Map<LocalDate, Integer> totais = new HashMap<>();
-        for (var item : registros.totaisPorDia(usuarioId, inicio, fim)) {
-            totais.put(item.getDia(), item.getTotal());
+        for (var item : registros.totaisPorDia(usuarioId, inicio, limiteConsulta(fim, hoje))) {
+            totais.merge(referencia(item.getDia(), hoje), item.getTotal(), Integer::sum);
         }
         List<ResumoDia> dias = new ArrayList<>();
         for (LocalDate dia = inicio; !dia.isAfter(fim); dia = dia.plusDays(1)) {
+            int total = previstas.getOrDefault(dia, 0);
             int concluidos = totais.getOrDefault(dia, 0);
             dias.add(new ResumoDia(dia, concluidos, total, percentual(concluidos, total)));
         }

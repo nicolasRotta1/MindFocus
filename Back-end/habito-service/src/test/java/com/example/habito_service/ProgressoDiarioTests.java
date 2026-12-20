@@ -3,7 +3,10 @@ package com.example.habito_service;
 import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
+import com.example.habito_service.enums.FrequenciaHabito;
 import com.example.habito_service.enums.TipoHabito;
 import com.example.habito_service.models.Habito;
 
@@ -13,6 +16,26 @@ import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException
 class ProgressoDiarioTests {
     private final LocalDate hoje = LocalDate.of(2026, 12, 15);
     private final Habito habito = new Habito();
+
+    @ParameterizedTest
+    @EnumSource(FrequenciaHabito.class)
+    void simNaoPermiteUmaConclusaoPorPeriodo(FrequenciaHabito frequencia) {
+        habito.setCriadoEm(hoje.atStartOfDay());
+        habito.alterarFrequencia(frequencia, hoje);
+        var fim = frequencia.fim(hoje);
+        var primeiro = habito.registrar(hoje, null);
+        assertThat(habito.registrar(fim, null)).isSameAs(primeiro);
+        assertThat(habito.registros()).hasSize(1);
+        var seguinte = fim.plusDays(1);
+        assertThat(habito.registroEm(seguinte)).isEmpty();
+        habito.registrar(seguinte, null);
+        assertThat(habito.sequencia(seguinte)).isEqualTo(2);
+        habito.desfazer(frequencia.fim(seguinte));
+        assertThat(habito.registros()).containsExactly(primeiro);
+        var depoisDaLacuna = frequencia.fim(seguinte).plusDays(1);
+        habito.registrar(depoisDaLacuna, null);
+        assertThat(habito.sequencia(depoisDaLacuna)).isOne();
+    }
 
     @Test
     void corrigeOMesmoRegistroSemContarParciaisNaSequencia() {

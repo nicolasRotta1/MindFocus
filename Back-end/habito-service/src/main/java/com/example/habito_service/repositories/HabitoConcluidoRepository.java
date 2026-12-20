@@ -21,7 +21,7 @@ public interface HabitoConcluidoRepository extends Repository<HabitoConcluido, U
     @Query("""
             select r.habito.id as habitoId, r as registro
             from HabitoConcluido r
-            where r.habito.usuario.id = :usuarioId and r.date = :hoje
+            where r.habito.usuario.id = :usuarioId and r.date >= :hoje
             """)
     List<RegistroHoje> registrosHoje(UUID usuarioId, LocalDate hoje);
 
@@ -36,22 +36,29 @@ public interface HabitoConcluidoRepository extends Repository<HabitoConcluido, U
         long getSemana();
     }
 
-    // Sem lacunas, a posição de cada conclusão (1, 2, ...) é a distância até hoje + 1.
-    // Depois do primeiro dia ausente, todas as posições ficam abaixo dessa distância.
+    // A posição coincide com a distância em períodos + 1 até a primeira lacuna.
+    // Uma troca de frequência inicia outra sequência, sem apagar as conclusões anteriores.
     @Query("""
             select d.habitoId as habitoId,
                    sum(case when d.posicao = d.distancia + 1 then 1 else 0 end) as sequencia,
                    sum(case when d.dia >= :segunda then 1 else 0 end) as semana
             from (
                 select r.habito.id as habitoId, r.date as dia,
-                       timestampdiff(day, r.date, cast(:hoje as LocalDate)) as distancia,
+                       case
+                           when r.date < h.frequenciaDesde then -1
+                           when h.frequencia = SEMANAL then timestampdiff(week, r.date, cast(:domingo as LocalDate))
+                           when h.frequencia = MENSAL then
+                               (year(cast(:hoje as LocalDate)) - year(r.date)) * 12
+                               + month(cast(:hoje as LocalDate)) - month(r.date)
+                           else timestampdiff(day, r.date, cast(:hoje as LocalDate))
+                       end as distancia,
                        row_number() over (partition by r.habito.id order by r.date desc) as posicao
-                from HabitoConcluido r
-                where r.habito.usuario.id = :usuarioId and r.date <= :hoje
+                from HabitoConcluido r join r.habito h
+                where h.usuario.id = :usuarioId
             """ + META_ATINGIDA + """
             ) d group by d.habitoId
             """)
-    List<TotaisHabito> totaisPorHabito(UUID usuarioId, LocalDate hoje, LocalDate segunda);
+    List<TotaisHabito> totaisPorHabito(UUID usuarioId, LocalDate hoje, LocalDate segunda, LocalDate domingo);
 
     interface TotalDia {
         LocalDate getDia();
@@ -62,6 +69,7 @@ public interface HabitoConcluidoRepository extends Repository<HabitoConcluido, U
             select r.date as dia, count(r) as total
             from HabitoConcluido r
             where r.habito.usuario.id = :usuarioId and r.date between :inicio and :fim
+              and r.date >= cast(r.habito.criadoEm as LocalDate)
             """ + META_ATINGIDA + " group by r.date")
     List<TotalDia> totaisPorDia(UUID usuarioId, LocalDate inicio, LocalDate fim);
 }

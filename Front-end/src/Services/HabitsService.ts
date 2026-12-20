@@ -1,9 +1,13 @@
 import api, { API_ENDPOINTS } from '../config/api';
-import type { HabitRequest, HabitResponse, DashboardUsuario, HabitType } from './habits';
+import type { HabitRequest, HabitResponse, DashboardUsuario, HabitType, HabitFrequency } from './habits';
 
 export interface ProgressHistoryItem {
   data: string;
   progresso: number;
+  previsto: boolean;
+  frequencia?: HabitFrequency;
+  totalHabitos?: number;
+  concluidos?: number;
   valor?: number;
   tipo?: HabitType;
   metaValor?: number;
@@ -80,10 +84,13 @@ export const getHabitProgressHistory = async (id: number | string, de: string, a
 export const getDashboardHistory = async (params?: { de: string; ate: string }) => {
   const { data } = await api.get<{
     periodo: { de: string; ate: string };
-    historico: { data: string; percentual: number }[];
+    historico: { data: string; percentual: number; totalHabitos: number; concluidos: number }[];
   }>('/api/habitos/dashboard/historico', { params });
   return {
     ...data.periodo,
-    days: data.historico.map(d => ({ data: d.data, progresso: d.percentual })),
+    days: data.historico.map((d): ProgressHistoryItem => ({
+      data: d.data, progresso: d.percentual, previsto: d.totalHabitos > 0,
+      totalHabitos: d.totalHabitos, concluidos: d.concluidos,
+    })),
   };
 };

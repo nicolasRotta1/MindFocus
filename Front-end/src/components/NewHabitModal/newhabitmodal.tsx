@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import './newhabitmodal.css';
 import { createHabit, updateHabit } from '../../Services/HabitsService';
 import { errorMessage } from '../../config/api';
-import { frequencies, type HabitResponse, type HabitFrequency, type HabitType } from '../../Services/habits';
+import { frequencies, periodLabel, type HabitResponse, type HabitFrequency, type HabitType } from '../../Services/habits';
 
 interface Props {
   editing: HabitResponse | null;
@@ -16,6 +16,7 @@ interface Props {
 export default function NewHabitModal({ onClose, onSaved, onConflict, editing }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [tipo, setTipo] = useState<HabitType>(editing?.tipo ?? 'SIM_NAO');
+  const [frequency, setFrequency] = useState<HabitFrequency>(editing?.frequencia ?? 'DIARIO');
   const [unit, setUnit] = useState(editing?.unidade ?? '');
   const incompatible = editing?.registradoHoje && (
     tipo !== editing.tipo || (tipo === 'QUANTITATIVO' && unit.trim() !== (editing.unidade ?? ''))
@@ -37,7 +38,7 @@ export default function NewHabitModal({ onClose, onSaved, onConflict, editing }:
     const payload = {
       nome: String(data.get('nome')).trim(),
       tipo,
-      frequencia: data.get('frequencia') as HabitFrequency,
+      frequencia: frequency,
       ...(tipo === 'QUANTITATIVO' && {
         metaValor: Number(data.get('metaValor')),
         unidade: unit.trim(),
@@ -98,16 +99,24 @@ export default function NewHabitModal({ onClose, onSaved, onConflict, editing }:
           </label>
         </div>
         <label>Frequência
-          <select name="frequencia" defaultValue={editing?.frequencia ?? 'DIARIO'}>
+          <select name="frequencia" value={frequency} onChange={event => setFrequency(event.target.value as HabitFrequency)}>
             {Object.entries(frequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
+        {frequency !== 'DIARIO' && (
+          <small>{tipo === 'QUANTITATIVO' ? 'Um único total editável' : 'Uma conclusão'} por
+            {frequency === 'SEMANAL' ? ' semana. Reinicia na segunda-feira.' : ' mês. Reinicia no dia 1.'}</small>
+        )}
+        {editing && frequency !== editing.frequencia && (
+          <small>A nova frequência começa hoje e inicia outra sequência. Os períodos encerrados serão mantidos.
+            {editing.registradoHoje && !incompatible && ' O registro atual passa para o novo período.'}</small>
+        )}
         {incompatible && (
-          <label className="discard-today" key={tipo + unit.trim()}>
+          <label className="discard-today" key={frequency + tipo + unit.trim()}>
             <input type="checkbox" name="discardToday" required />
-            <span>Remover o registro de hoje{editing.valorHoje != null
+            <span>Remover o registro {periodLabel[editing.frequencia]}{editing.valorHoje != null
               ? ` (${editing.valorHoje}${editing.unidade ? ' ' + editing.unidade : ''})` : ''} para mudar
-              {tipo !== editing.tipo ? ' o tipo' : ' a unidade'}. Os dias anteriores serão mantidos.</span>
+              {tipo !== editing.tipo ? ' o tipo' : ' a unidade'}. Os períodos encerrados serão mantidos.</span>
           </label>
         )}
         {error && <p role="alert">{error}</p>}

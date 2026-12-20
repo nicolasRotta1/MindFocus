@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Check, History, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatCreationDate } from '../../calendar';
-import { frequencies, type HabitResponse } from '../../Services/habits';
+import { frequencies, periodLabel, streakLabel, type HabitResponse } from '../../Services/habits';
 import { concludeHabit, unconcludeHabit } from '../../Services/HabitsService';
 import './habitcard.css';
 
@@ -40,9 +40,9 @@ export default function HabitCard({ habit, busy, onEdit, onDelete, onSave }: Pro
         {concluido && <strong><Check />Concluído</strong>}
       </div>
       <div className="details">
-        <span>{frequencies[frequencia]}</span>
+        <span>{frequencies[frequencia]}{frequencia !== 'DIARIO' && ' · até ' + formatCreationDate(habit.fimPeriodo)}</span>
         <span>Desde {formatCreationDate(criadoEm)}</span>
-        <span>{streakAtual === 1 ? '1 dia seguido' : streakAtual + ' dias seguidos'}</span>
+        <span>{streakLabel(streakAtual, frequencia)}</span>
       </div>
       {quantitative && (
         <div className="quantity">
@@ -61,7 +61,7 @@ export default function HabitCard({ habit, busy, onEdit, onDelete, onSave }: Pro
           <form className="actions" onSubmit={record} onKeyDown={event => {
             if (!busy && event.key === 'Escape') stopRecording();
           }}>
-            <label>Total de hoje {unidade && '(' + unidade + ')'}
+            <label>Total {periodLabel[frequencia]} {unidade && '(' + unidade + ')'}
               <input type="number" name="valor" autoFocus min="0" step="any" defaultValue={valorHoje} required />
             </label>
             <button type="submit" className="btn primary" disabled={busy}>Confirmar</button>

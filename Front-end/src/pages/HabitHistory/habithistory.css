@@ -17,11 +17,12 @@
 .history-columns h2 { margin-bottom: 1.2rem }
 .history-calendar-title { margin: 1.8rem 0 .65rem; font-size: 1.05rem }
 .history-calendar-title::first-letter { text-transform: uppercase }
-.legend { display: flex; align-items: center; gap: .6rem }
+.legend { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem }
 .legend span { font-size: .84rem; padding: .18rem .65rem }
 .month { display: grid; grid-template-columns: repeat(7, 1fr); gap: .35rem; text-align: center }
 .history-day, .legend span { background: #eef1ed; border-radius: 7px }
 .history-day { padding-block: .65rem; font-weight: 600; font-size: .95rem }
+.history [data-level=none] { background: transparent; color: var(--muted); outline: 1px dashed var(--line); outline-offset: -1px }
 .history [data-level=full] { background: var(--green); color: white }
 .history [data-level=partial] { background: #ffdb9a; color: #643112 }
 .history-date-item { padding-block: 1rem; border-top: 1px solid var(--line); font-size: .95rem; gap: .4rem }

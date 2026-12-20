@@ -131,7 +131,7 @@ export async function checkCorrection(page, database, api, token) {
   console.log('Chrome: um POST por clique duplo, correção para 1/3, rollback no MySQL e recarga OK')
 }
 
-export async function checkChanges(page, api, token, habit) {
+export async function checkChanges(page, database, api, token, habit) {
   const path = '/habitos/' + habit.id
   const read = () => api(path, token)
   const discard = path + '?descartarRegistroHoje=true'
@@ -147,9 +147,9 @@ export async function checkChanges(page, api, token, habit) {
   const card = page.getByRole('article', { name: habit.nome })
   const button = name => card.getByRole('button', { name, exact: true })
   const save = page.getByRole('button', { name: 'Salvar alterações' })
-  const consent = page.getByRole('checkbox', { name: /Remover o registro de hoje/ })
+  const consent = page.getByRole('checkbox', { name: /Remover o registro da semana/ })
   await button('Corrigir progresso').click()
-  await card.getByRole('spinbutton').fill('6')
+  await card.getByRole('spinbutton', { name: /Total da semana/ }).fill('6')
   await card.getByTitle('Editar').click()
   await page.getByRole('radio', { name: 'Sim ou não' }).check()
   await save.click()
@@ -166,7 +166,7 @@ export async function checkChanges(page, api, token, habit) {
   assert.equal(simple.concluido, false)
   const range = '?de=' + habit.dataConsulta + '&ate=' + habit.dataConsulta
   assert.deepEqual((await api(path + '/historico-progresso' + range, token)).historico,
-    [{ data: habit.dataConsulta, progresso: 0 }])
+    [{ data: habit.dataConsulta, previsto: true, frequencia: 'SEMANAL', progresso: 0 }])
 
   await api(path + '/concluir', token, {}, 'POST', 200, simple.revisao)
   const done = await read()
@@ -215,6 +215,34 @@ export async function checkChanges(page, api, token, habit) {
   const final = await read()
   assert.equal(final.registradoHoje, false)
   assert.equal(final.valorHoje, undefined)
-  await api(path, token, undefined, 'DELETE', 204, final.revisao)
+  const first = await api(path + '/concluir?valor=0.01', token, {}, 'POST', 200, final.revisao)
+  await page.reload()
+  await card.getByText('1 semana seguida').waitFor()
+  await card.getByTitle('Editar').click()
+  await page.getByRole('combobox', { name: 'Frequência' }).selectOption('MENSAL')
+  await page.getByText(/Reinicia no dia 1/).waitFor()
+  await save.click()
+  await card.getByText('1 mês seguido').waitFor()
+  await button('Corrigir progresso').click()
+  const total = card.getByRole('spinbutton', { name: /Total do mês/ })
+  assert.equal(await total.inputValue(), '0.01')
+  await total.fill('0.02')
+  await button('Confirmar').click()
+  await card.getByText('0.02 horas', { exact: true }).waitFor()
+  const monthly = await read()
+  const today = monthly.dataConsulta
+  assert.equal(monthly.valorHoje, 0.02)
+  assert.equal(monthly.inicioPeriodo, today)
+  assert.equal(monthly.fimPeriodo, new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0))
+    .toISOString().slice(0, 10))
+  const [rows] = await database.execute(
+    "SELECT BIN_TO_UUID(id) AS id, DATE_FORMAT(date, '%Y-%m-%d') AS fim, valor " +
+    'FROM mindfocus_test.habitos_concluidos WHERE habito_id = UUID_TO_BIN(?)', [habit.id])
+  assert.deepEqual(rows, [{ id: first.conclusaoId, fim: monthly.fimPeriodo, valor: 0.02 }])
+  assert.deepEqual((await api(path + '/stats', token)).historico, [today])
+  assert.deepEqual((await api(path + '/historico-progresso' + range, token)).historico,
+    [{ data: today, previsto: true, frequencia: 'MENSAL', progresso: 100, valor: 0.02,
+      tipo: 'QUANTITATIVO', metaValor: 0.01, unidade: 'horas' }])
+  await api(path, token, undefined, 'DELETE', 204, monthly.revisao)
   console.log('Trocas de unidade e tipo, descarte explícito, metas decimais e conflitos de revisão OK')
 }

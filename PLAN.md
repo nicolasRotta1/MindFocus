@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapa 7B implementada. A próxima é a 7C. Validação conjunta na 7D.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapa 7C implementada. A próxima é a 7D, com a validação conjunta da etapa 7.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -15,7 +15,7 @@
 | 6 | Concluída | Interface revisada e roteiro de apresentação reproduzível |
 | 7A | Concluída | Progresso preservado nas edições e gravações concorrentes protegidas |
 | 7B | Implementada, validação na 7D | Autenticação, sessões e fusos horários |
-| 7C | Pendente | Critérios do histórico e das frequências |
+| 7C | Implementada, validação na 7D | Histórico e metas diárias, semanais e mensais |
 | 7D | Pendente | Interface, desempenho e testes de regressão |
 
 ## Arquitetura e limites
@@ -61,7 +61,7 @@ Com 50 hábitos, 100 chamadas a `/stats` e 50 a `/concluido-hoje` explicavam 150
 
 - [x] Manter [V1 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) e [V1 de notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql). Cada serviço usa seu histórico no MySQL. A linha de base 0 permite aplicar a V1 quando o outro serviço já criou tabelas.
 - [x] Usar o Flyway do Spring Boot e `ddl-auto=validate` no MySQL. Remover a comparação manual de metadados, os contratos paralelos e o bloqueio compartilhado da antiga 3A.1.
-- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as tabelas de domínio e os históricos dos dois serviços. A 7B estende a verificação à V4 de hábitos.
+- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as tabelas de domínio e os históricos dos dois serviços. A 7B e a 7C estendem a verificação às versões V4 e V5 de hábitos.
 
 Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável. Usar um banco exclusivo do projeto. Se a base fictícia ficar incompatível, [recriar a demonstração](README.md#recriar-a-demonstração-do-zero). Não há exigência de recuperar dados antigos, reconstruir metas passadas ou testar o retorno a binários anteriores.
 
@@ -75,7 +75,7 @@ Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável.
 
 #### 3B.2. Unificar o registro diário
 
-- [x] Substituir os dois POSTs de [HabitsService.ts](Front-end/src/Services/HabitsService.ts) por um único [registro transacional](Back-end/README.md#registro-diário) em `/concluir`. Remover a rota `/progresso` e bloquear o hábito durante a gravação, a edição e o desfazer.
+- [x] Substituir os dois POSTs de [HabitsService.ts](Front-end/src/Services/HabitsService.ts) por um único [registro transacional](Back-end/README.md#registro-por-período) em `/concluir`. Remover a rota `/progresso` e bloquear o hábito durante a gravação, a edição e o desfazer.
 - [x] Usar a linha de `habitos_concluidos` por hábito e data como fonte do dia. Manter a chave única e sincronizar o resumo em `habitos` na mesma transação. O cartão mostra `valorHoje` e permite corrigir ou desfazer registros parciais e completos. O valor informado substitui o anterior. Zero mantém a linha e desfazer a remove.
 - [x] Aplicar a mesma regra em conclusão, filtros, sequência, histórico e totais. Apenas metas atingidas contam e recebem 100%. Em `SIM_NAO`, basta haver registro. O histórico de progresso inclui os valores parciais.
 
@@ -96,7 +96,7 @@ Os [testes da API, do MySQL e do Chrome](infra/tests/progress.mjs) cobrem a tabe
 - [x] Usar a data da API no dashboard, na rotina e no histórico individual. Tratar [datas de calendário](Front-end/src/calendar.ts) sem deslocamento pelo fuso do navegador. Exibir todos os meses com dados no intervalo, respeitar a criação do hábito e mostrar valor, meta e unidade do dia.
 - [x] Conferir a virada do dia e do mês em São Paulo e UTC. Os [testes Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) passam de 23h59min59s para meia-noite com relógios fixos. O dia seguinte começa pendente e a edição da meta recalcula apenas o dia atual. O [teste integrado](infra/tests/calendar.mjs) usa dados novos e desloca as datas no banco temporário para conferir o histórico após a troca para `SIM_NAO`.
 
-**Limite de escopo** — manter os cálculos de `SEMANAL` e `MENSAL` como estão. Confirmar como as metas devem se acumular e quando reiniciar antes de alterar essas frequências. A demonstração cobre o fluxo diário.
+A demonstração cobre o fluxo diário. A etapa 7C estende os cálculos às metas semanais e mensais.
 
 ## 4. Dashboard e histórico
 
@@ -160,10 +160,18 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 - [x] Retornar o horário de criação de cada aviso em UTC e manter a conversão para o fuso do navegador no sino. Considerar UTC os horários antigos gravados pelo Compose. Horários antigos gravados por outra JVM sem indicação de fuso podem estar deslocados.
 - [ ] **Validar na 7D** — executar os [testes Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) com dois logins no mesmo segundo, expiração e limpeza em UTC e São Paulo. Conferir a [V4 e o reinício](infra/tests/migrations.mjs), o [logout nas duas APIs](infra/tests/sessions.mjs), a exclusão com duas sessões e o horário na virada do ano nos [fluxos dos dois perfis](infra/tests/flows.mjs). Medir novamente o custo do painel, pois o serviço de notificações agora consulta a sessão no banco.
 
-### Pendências da revisão
+### 7C. Histórico e frequências
 
-- **7C** — definir como contar hábitos e dias no histórico e confirmar as regras de acúmulo semanal e mensal antes de mudar os cálculos.
-- **7D** — carregar o gráfico sem bloquear os cartões, revisar a atualização do dia ao retomar a aba e definir limites de chamadas e consultas nos testes.
+- [x] Aplicar a regra escolhida para [cada frequência](Back-end/README.md#registro-por-período). Um único total editável por dia, semana ou mês. A semana reinicia na segunda-feira e o mês no dia 1. Corrigir substitui o total. Desfazer limpa só o período atual.
+- [x] Contar a meta aberta hoje e as encerradas na data de fechamento. Calcular a sequência em períodos consecutivos. Na rotina, considerar apenas os hábitos existentes com meta prevista na data. Distinguir dias sem meta de metas com 0% no [calendário](Front-end/src/pages/HabitHistory/habithistory.tsx) e no gráfico. Excluir dias sem meta da taxa de conclusão.
+- [x] Preservar as frequências anteriores na [V5](Back-end/habito-service/src/main/resources/db/migration/V5__frequencias.sql). Trocar a frequência inicia outra sequência e transfere o registro aberto compatível. Excluir um hábito também remove seu histórico.
+- [x] Identificar o período no cartão e explicar o reinício no formulário. Manter os nomes dos campos e das rotas existentes para o período atual.
+- [ ] **Validar na 7D** — executar os [cenários Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) de virada do ano, fevereiro bissexto, correção e troca de frequência. Conferir a V5 em banco vazio e com registros anteriores, o reinício, o [total único no MySQL](infra/tests/progress.mjs), a [rotina](infra/tests/calendar.mjs) e o [ensaio](infra/tests/demo.mjs) em dois tamanhos de tela.
+
+### 7D. Interface, desempenho e regressão
+
+- [ ] Carregar o gráfico sem bloquear os cartões, revisar a atualização do dia ao retomar a aba e definir limites de chamadas e consultas nos testes.
+- [ ] Executar a validação conjunta da etapa 7 e registrar os resultados abaixo.
 
 ## Verificação e entrega
 

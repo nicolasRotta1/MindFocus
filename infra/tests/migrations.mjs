@@ -9,7 +9,7 @@ await withStack(async (_, db) => {
   await db.query('USE mindfocus_test')
   const [tables] = await db.query('SHOW TABLES')
   const names = tables.map(row => Object.values(row)[0])
-  for (const table of ['usuarios', 'sessoes', 'habitos', 'habitos_concluidos', 'notificacoes', ...histories]) {
+  for (const table of ['usuarios', 'sessoes', 'habitos', 'frequencias_anteriores', 'habitos_concluidos', 'notificacoes', ...histories]) {
     assert.ok(names.includes(table), 'Tabela ausente: ' + table)
   }
 
@@ -19,7 +19,7 @@ await withStack(async (_, db) => {
       const [rows] = await db.query('SELECT * FROM ?? ORDER BY installed_rank', [table])
       assert.ok(rows.every(row => Number(row.success) === 1), 'Falha em ' + table)
       const versions = rows.filter(row => row.type === 'SQL').map(row => row.version)
-      assert.deepEqual(versions, table === 'flyway_habito_history' ? ['1', '2', '3', '4'] : ['1'], table)
+      assert.deepEqual(versions, table === 'flyway_habito_history' ? ['1', '2', '3', '4', '5'] : ['1'], table)
       result[table] = rows
     }
     return result

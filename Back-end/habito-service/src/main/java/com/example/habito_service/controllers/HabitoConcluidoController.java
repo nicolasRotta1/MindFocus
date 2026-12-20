@@ -29,7 +29,7 @@ public class HabitoConcluidoController {
     }
 
     @PostMapping("/{habitoId}/concluir")
-    public HabitoConcluidoService.RegistroDiario concluirHoje(
+    public HabitoConcluidoService.RegistroPeriodo concluirHoje(
             @PathVariable UUID habitoId,
             @RequestHeader(value = "If-Match", required = false) String revisao,
             @RequestParam(required = false) Double valor) {
@@ -41,7 +41,7 @@ public class HabitoConcluidoController {
             @RequestHeader(value = "If-Match", required = false) String revisao) {
         concluidoService.desfazerHoje(habitoId, revisao);
         return ResponseEntity.ok(Map.of(
-                "mensagem", "Registro de hoje removido.",
+                "mensagem", "Registro do período atual removido.",
                 "habitoId", habitoId,
                 "streakAtual", 0
         ));
