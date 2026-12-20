@@ -103,7 +103,7 @@ O lint exige zero avisos. O build executa o TypeScript antes de gerar os arquivo
 
 ### Integração contínua
 
-Enquanto a validação remota está em pausa, usamos testes locais e `[skip ci]` nos commits. O [workflow de CI](.github/workflows/ci.yml) continua configurado para verificar pushes e pull requests com mudanças além de Markdown. Executa a suíte padrão de cada serviço duas vezes no Windows e no Linux, com JDK 17. Os jobs Linux também executam os testes de integração e os fluxos completos com Docker. O frontend passa por instalação, lint e build.
+O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Ele executa a suíte padrão de cada serviço duas vezes no Windows e no Linux com JDK 17. No Linux, também verifica o lint e o build do frontend, executa os testes com Testcontainers e valida as migrações e os fluxos HTTP e Chrome nos dois perfis da aplicação. O ensaio de apresentação (`npm run test:demo`) continua local.
 
 ## Execução com Docker Compose
 

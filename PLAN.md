@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapas 1 a 6 concluídas.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação). O aceite continua local enquanto o GitHub Actions estiver em pausa.
+**Etapas 1 a 6 concluídas.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -26,7 +26,7 @@
 ### 1A. Ambiente
 
 - [x] Padronizar os wrappers Maven. Testes de contexto usam H2 e broker em memória. Os testes `*IT` usam MySQL e RabbitMQ em contêineres descartáveis.
-- [x] Documentar [como executar as verificações](README.md#executar-as-verificações). O GitHub Actions continua em pausa por faturamento. O aceite é local.
+- [x] Documentar [como executar as verificações](README.md#executar-as-verificações). Na [execução do GitHub Actions de 20/12/2026](https://github.com/nicolasRotta1/MindFocus/actions/runs/50655002795), os seis jobs passaram em uma branch temporária com conteúdo idêntico ao de `be84598`.
 
 ### 1B. Fluxos e custo
 
@@ -158,4 +158,4 @@ Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`. O dashboard ma
 
 **Validação local da 3A simplificada em 15/12/2026** — passaram os seis testes Java, incluindo dois com Testcontainers, o teste de criação e reinício do MySQL e os fluxos de navegador nos perfis `docker` e `default`. Lint e build passaram, com aviso de dados desatualizados do pacote `baseline-browser-mapping`. Os testes usaram ambientes descartáveis e deixaram o banco de desenvolvimento intacto.
 
-Em cada bloco, testar o comportamento alterado e atualizar os documentos afetados. Para a verificação integrada, executar [os testes locais](README.md#executar-as-verificações) em sequência, com dados sintéticos. Incluir `npm run test:migrations` ao mudar persistência, o lint e o build ao mudar o frontend e os fluxos HTTP e Chrome ao alterar a integração. Conferir o diff, commitar com `[skip ci]` enquanto o CI estiver em pausa e verificar o push.
+Em cada bloco, testar o comportamento alterado e atualizar os documentos afetados. Para a verificação integrada, executar [os testes locais](README.md#executar-as-verificações) em sequência, com dados sintéticos. Incluir `npm run test:migrations` ao mudar persistência, o lint e o build ao mudar o frontend e os fluxos HTTP e Chrome ao alterar a integração. Conferir o diff, commitar e verificar o push. Se houver mudanças além de Markdown, acompanhar o resultado do GitHub Actions.
