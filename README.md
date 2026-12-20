@@ -1,10 +1,23 @@
 # MindFocus
 
-Projeto acadêmico de Nicolas Rotta para acompanhar hábitos. A interface em React e TypeScript usa duas APIs em Spring Boot. O MySQL guarda contas, sessões, hábitos, progresso e avisos. O RabbitMQ entrega ao serviço de notificações os eventos de criação, edição e exclusão.
+O MindFocus é um diário de hábitos para acompanhar metas diárias, semanais e mensais. Você pode marcar uma atividade como feita ou registrar uma quantidade, como páginas lidas, e consultar o progresso no calendário.
+
+Projeto acadêmico de [Nicolas Rotta](https://github.com/nicolasRotta1), desenvolvido com React, TypeScript e dois serviços Spring Boot.
+
+[Início rápido](#início-rápido) · [Demonstração](#roteiro-de-apresentação) · [Arquitetura](#arquitetura) · [Testes](#executar-as-verificações) · [GitHub Actions](https://github.com/nicolasRotta1/MindFocus/actions/workflows/ci.yml)
+
+![Painel Hoje com dados fictícios. Marina leu 4 de 10 páginas, concluiu a caminhada e manteve uma sequência de 5 dias.](docs/painel.png)
 
 ## Início rápido
 
-Use Docker Compose com contêineres Linux e Node.js 22.12 ou mais recente. O Vite também aceita Node 20 a partir de 20.19. O Compose compila o Java dentro dos contêineres. Execute na raiz do repositório.
+Use **Git**, **Docker com Compose e contêineres Linux** e **Node.js 22.12+**. A série 20 do Node também funciona a partir da versão 20.19. O Compose compila as aplicações dentro dos contêineres. O Node local gera as credenciais da demonstração.
+
+```sh
+git clone https://github.com/nicolasRotta1/MindFocus.git
+cd MindFocus
+```
+
+Se já clonou o projeto, comece aqui, na raiz do repositório.
 
 ```sh
 node infra/init-env.mjs
@@ -12,92 +25,152 @@ docker compose -f infra/docker-compose.yml config --quiet
 docker compose -f infra/docker-compose.yml up -d --build --wait
 ```
 
-Abra o [MindFocus](http://localhost:5173). O primeiro comando gera as senhas e a chave JWT em `infra/.env` sem sobrescrever um arquivo existente. Se tiver um arquivo antigo, confira os quatro campos do [modelo](infra/.env.example). Guarde o arquivo junto do ambiente local. Consulte as [portas e os volumes](#execução-com-docker-compose) e os [cuidados com as credenciais](infra/README.md).
+Abra **[localhost:5173](http://localhost:5173)**, clique em **Começar agora** e crie uma conta fictícia com e-mail ou telefone. Depois, entre com o contato cadastrado e a senha.
+
+O [gerador](infra/init-env.mjs) cria `infra/.env` com três senhas e uma chave JWT. Ele preserva arquivos existentes. Se estiver atualizando uma instalação antiga, confira os quatro campos do [modelo](infra/.env.example). Guarde o arquivo enquanto usar os mesmos volumes e mantenha as credenciais fora do Git.
+
+Para encerrar a aplicação e **manter os dados**, execute na raiz do projeto.
+
+```sh
+docker compose -f infra/docker-compose.yml down
+```
+
+## Como acompanhar uma meta
+
+Em **Hoje**, escolha **Adicionar hábito**. Selecione **Sim ou não** para uma atividade como caminhar ou **Quantitativo** para uma meta como ler 30 páginas por semana.
+
+| Frequência | Período | Quando o progresso reinicia |
+| --- | --- | --- |
+| Diária | Um dia | À meia-noite |
+| Semanal | Segunda-feira a domingo | Segunda-feira |
+| Mensal | Do dia 1 ao último dia do mês | Dia 1 do mês seguinte |
+
+Cada período tem **um único total editável**. Se você registrou 12 páginas na segunda e leu mais 8 na terça, use **Corrigir progresso** e informe **20**. O cartão mostrará 20 de 30 páginas. **Desregistrar** remove apenas o total do período atual.
+
+- **Hoje** mostra os cartões, as sequências e o gráfico dos últimos sete dias. Os filtros alteram a lista e preservam o resumo geral.
+- **Ver histórico** mostra os valores e as metas de um hábito. A meta em andamento aparece hoje. Depois do encerramento, ela aparece uma vez, na data de fechamento.
+- **Rotina** reúne as metas previstas em cada data. Dias sem metas ficam fora da taxa de conclusão. Um dia com metas só conta como completo se todas forem atingidas.
+- O **sino de notificações** reúne os avisos de criação, edição e exclusão de hábitos. Registrar progresso ou concluir uma meta não gera aviso.
+
+A API usa o fuso `America/Sao_Paulo` por padrão. O painel atualiza na virada do dia ou quando você volta à aba após esse horário. Consulte as [regras de edição e de histórico](Front-end/README.md#progresso-por-período).
 
 ## Roteiro de apresentação
 
-1. Na página inicial, experimente os botões de leitura. Clique em **Começar agora**, cadastre uma conta fictícia e entre.
-2. Em **Hoje**, escolha **Adicionar hábito**. Dê o nome “Ler”, selecione **Quantitativo**, defina a meta de 10 páginas e mantenha a frequência diária.
-3. Em **Registrar progresso**, informe 4. O hábito mostra 40% e ainda está pendente. Edite o nome para “Ler antes de dormir” e confira que o valor foi preservado.
-4. Em **Corrigir progresso**, informe o total 10. Confira a conclusão, teste os filtros e abra o histórico pelo ícone de relógio. Recarregue a página e confira 10/10. Visite **Rotina**.
-5. Volte a **Hoje**, abra o sino, marque um dos dois avisos como lido e confira o contador. Abra **Perfil**, saia da conta e tente abrir [Rotina](http://localhost:5173/rotina) novamente. O login deve aparecer.
+1. Na página inicial, experimente o exemplo de leitura. Cadastre uma conta fictícia e faça login.
+2. Em **Hoje**, crie o hábito diário “Ler” com meta quantitativa de **10 páginas**.
+3. Registre **4 páginas**. Renomeie o hábito para “Ler antes de dormir” e confira que o progresso continua em **40%**.
+4. Corrija o total para **10**. Filtre os hábitos concluídos, abra o histórico pelo ícone de relógio e recarregue a página. Confira o registro de **10/10** e visite **Rotina**.
+5. Volte a **Hoje** e abra o sino. Marque um dos dois avisos como lido e confira o contador. Saia da conta e tente acessar [Rotina](http://localhost:5173/rotina) novamente. A aplicação deve pedir login.
 
-Para repetir o [ensaio automatizado](infra/tests/demo.mjs) em 1.280 e 390 px, use Chrome e Docker. Na pasta `infra`, rode `npm ci` e `npm run test:demo`. O ensaio cria um Compose temporário com banco vazio e remove seus recursos ao terminar. Execute separadamente dos [outros testes integrados](#fluxos-completos-e-medições-com-docker).
+O [ensaio automatizado](infra/tests/demo.mjs) repete esse percurso no Chrome em telas de 390 e 1.280 px. Veja [como executá-lo](#fluxos-completos-e-medições-com-docker).
 
-## Executar as verificações
+## Arquitetura
 
-### Serviços Java
-
-Use o JDK 17 ou 21. O wrapper baixa o Maven e as dependências na primeira execução. A suíte padrão roda sem Docker, MySQL ou RabbitMQ instalados.
-
-No PowerShell, a partir da raiz, execute os comandos abaixo. Para repetir a verificação de isolamento, execute o bloco uma segunda vez.
-
-```powershell
-Push-Location Back-end/habito-service
-.\mvnw.cmd test
-Pop-Location
-Push-Location Back-end/notification-service
-.\mvnw.cmd test
-Pop-Location
+```mermaid
+flowchart LR
+    Web["React + TypeScript"] -->|HTTP| H["API de hábitos"]
+    Web -->|HTTP| N["API de notificações"]
+    H -->|Contas, sessões e hábitos| DB[(MySQL)]
+    H -->|Eventos de hábitos| Q[RabbitMQ]
+    Q -->|Entrega| N
+    N -->|Consulta sessões e grava avisos| DB
 ```
 
-No Linux, execute `./mvnw test` dentro de cada uma dessas pastas.
+| Componente | Responsabilidade | Guia |
+| --- | --- | --- |
+| [Frontend](Front-end) | Interface em React 19, TypeScript e Vite, servida pelo Nginx no Compose | [Telas e configuração](Front-end/README.md) |
+| [Serviço de hábitos](Back-end/habito-service) | Cadastro, login, perfil, metas, progresso e estatísticas | [Contratos HTTP](Back-end/README.md) |
+| [Serviço de notificações](Back-end/notification-service) | Consumo de eventos, lista de avisos e confirmação de leitura | [API de notificações](Back-end/README.md#notificações-internas) |
+| [Infraestrutura](infra) | Docker Compose, MySQL 8.0, RabbitMQ e ambientes de teste | [Configuração local](infra/README.md) |
 
-Cada `contextLoads` inicia o Spring com um banco H2 exclusivo e uma simulação do RabbitMQ em memória. O teste consulta a tabela e a fila do serviço e verifica que começam vazias. Os recursos existem apenas durante a execução da JVM de teste.
+Cada login cria uma sessão no MySQL. As duas APIs verificam o JWT e a sessão. Ao sair, o servidor revoga o login atual nas duas APIs. Ao excluir a conta, encerra todas as sessões. Para evitar que uma aba sobrescreva alterações de outra, a API de hábitos exige a [revisão do hábito](Back-end/README.md#revisão-do-hábito) nas alterações.
 
-Os testes opcionais `*IT` verificam a integração com MySQL e RabbitMQ via Testcontainers. Para executá-los em um ambiente com Docker, use `.\mvnw.cmd "-Dtest=*IT" test` no Windows ou `./mvnw '-Dtest=*IT' test` no Linux, dentro da pasta de cada serviço.
+### Mensageria
 
-### Fluxos completos e medições com Docker
+Após confirmar uma criação, edição ou exclusão, o serviço de hábitos publica um evento no RabbitMQ. Se o consumidor estiver parado, a fila mantém os eventos até ele voltar. O [guia de mensageria](Back-end/README.md#integração-com-rabbitmq) explica a entrega, as novas tentativas e a recuperação de mensagens.
 
-Use Docker Compose com contêineres Linux, Node 20.19 na série 20 ou 22.12+ e Chrome. Na pasta `infra`, execute os comandos abaixo em sequência. Reserve as portas locais 18080 e 18090 para as APIs de teste.
+<details>
+<summary>Filas de instalações anteriores</summary>
+
+Um ambiente novo usa `habito.criado.listener.queue` para entrega e `habito.criado.listener.queue.errors` para erros. Volumes antigos podem manter vínculos que geram cópias extras.
+
+No [painel do RabbitMQ](http://localhost:15672), abra **Exchanges → mindfocus.event.exchange → Bindings**. Use **Unbind** somente nos vínculos antigos de `mindfocus.notification.queue`, `mindfocus.habito.queue`, `mindfocus.audit.queue` e `mindfocus.schedule.queue`, se existirem. Isso mantém as mensagens armazenadas. Preserve o vínculo de `habito.criado.listener.queue`.
+
+</details>
+
+## Execução com Docker Compose
+
+O [Compose de desenvolvimento](infra/docker-compose.yml) usa o projeto `mindfocus-local`. Os volumes do MySQL e do RabbitMQ persistem após o comando `down`. Se uma instalação antiga chamada `infra` ocupar as mesmas portas, pare-a antes de iniciar o ambiente atual.
+
+| Serviço | Acesso local padrão |
+| --- | --- |
+| Aplicação | [localhost:5173](http://localhost:5173) |
+| API de hábitos | [Verificar saúde na porta 8080](http://localhost:8080/actuator/health) |
+| API de notificações | [Verificar saúde na porta 8090](http://localhost:8090/actuator/health) |
+| RabbitMQ | AMQP na porta `5673` do host e [painel na porta 15672](http://localhost:15672) |
+| MySQL | Apenas na rede do Compose, em `mysql:3306` |
+
+Se a página não abrir, confira o estado dos cinco serviços e os últimos registros das APIs.
 
 ```sh
-npm ci
-npm test
-npm test -- --local
+docker compose -f infra/docker-compose.yml ps
+docker compose -f infra/docker-compose.yml logs --tail 50 habito-service notification-service
 ```
 
-Cada execução cria um projeto Compose exclusivo com três usuários fictícios, banco e filas próprios. O teste cobre cadastro e login por e-mail ou telefone, edição do perfil em duas abas, exclusão, isolamento entre contas, falhas de rede, expiração simulada, logout, hábitos e histórico. Os [testes de progresso](infra/tests/progress.mjs) conferem o total único por período, trocas de frequência, gravações concorrentes, correções, cliques repetidos e reversão da transação quando o MySQL rejeita uma atualização. O [teste do painel](infra/tests/dashboard.mjs) atrasa o gráfico, simula uma falha e verifica a recuperação e a mudança de dia com a aba em segundo plano. O [teste de calendário](infra/tests/calendar.mjs) verifica a troca de meta, unidade e tipo entre datas, com o Chrome em UTC no perfil `default` e em `America/Sao_Paulo` no perfil `docker`. O [teste de notificações](infra/tests/recovery.mjs) interrompe o consumidor, verifica os eventos na fila e reinicia o serviço. Também cobre a leitura repetida, falhas na gravação, reentrega, envio à fila de erros e reprocessamento. Consulte os [contratos HTTP](Back-end/README.md) e o [comportamento do cliente](Front-end/README.md#autenticação). A limpeza remove os recursos do projeto de teste ao final, inclusive em caso de falha.
+### Recriar a demonstração do zero
 
-`npm test` usa o perfil Spring `docker` e mede as consultas do dashboard e da rotina no build de produção. O teste limita os GETs e SELECTs por rota e compara o custo com 1 e 50 hábitos, na abertura das duas telas e nas trocas de período de 7 e 30 dias com 50 hábitos. `npm test -- --local` repete os fluxos com o perfil padrão dos serviços, apontando para o mesmo tipo de infraestrutura descartável. Para usar o Edge, defina `BROWSER_CHANNEL=msedge`. Consulte as [medições da etapa 4](PLAN.md#4-dashboard-e-histórico) e os [limites atuais por rota](PLAN.md#7d-interface-desempenho-e-regressão).
-
-### Migrações MySQL
-
-Cada serviço usa Flyway na inicialização e o Hibernate valida o resultado com `ddl-auto=validate`. A suíte H2 é a única exceção. As duas aplicações usam o mesmo banco MySQL 8.0.
-
-| Serviço | Histórico | Tabelas gerenciadas |
-| --- | --- | --- |
-| [Hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_habito_history` | `usuarios`, `sessoes`, `habitos`, `habitos_concluidos`, `frequencias_anteriores` |
-| [Notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql) | `flyway_notification_history` | `notificacoes` |
-
-Use um banco exclusivo do MindFocus. A linha de base 0 permite que cada serviço aplique sua V1 mesmo quando o outro já criou tabelas. O Flyway verifica as migrações aplicadas e executa as pendentes. O Hibernate confere o mapeamento das entidades. A aplicação não verifica se existem tabelas de outros projetos nesse banco.
-
-A [V2 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V2__configuracao_diaria.sql) guarda tipo, meta e unidade em cada registro diário. Para registros já existentes, usa a configuração do hábito no momento da migração. As configurações anteriores não estavam armazenadas.
-
-A [V3 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) adiciona um contador de revisão e exige o vínculo de cada registro diário com o hábito. Atualize o frontend e a API de hábitos juntos. Clientes antigos precisam enviar a [revisão do hábito](Back-end/README.md#revisão-do-hábito) ao editar, excluir, registrar ou desfazer.
-
-A [V4 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V4__sessoes.sql) registra as sessões no MySQL. Atualize as duas APIs juntas e entre novamente após a atualização. Os tokens anteriores não têm o identificador da sessão. As rotas privadas de notificações precisam da V4 de hábitos aplicada no banco comum.
-
-A [V5 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V5__frequencias.sql) guarda o histórico de frequências. Antes dela, todos os registros eram diários. Em hábitos semanais ou mensais com registros, a V5 mantém os anteriores como diários e usa o último valor como total do período correspondente. Para hábitos sem registros, a frequência cadastrada vale desde a criação. Atualize o frontend e a API de hábitos juntos para exibir os [períodos e dias sem meta](Front-end/README.md#histórico).
-
-Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V6__descricao.sql` em hábitos. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
-
-Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/tests/migrations.mjs) cria um MySQL descartável, inicia os dois serviços, verifica as tabelas e confere se os históricos permanecem iguais após o reinício. O mesmo MySQL recebe uma base separada com registros diários, semanais e mensais para conferir a passagem da V4 para a V5. O [cenário de sessões](infra/tests/sessions.mjs) usa o mesmo reinício para verificar uma sessão ativa e outra encerrada nas duas APIs. Execute separadamente de `npm test`, pois as suítes usam as mesmas portas. Para trocar as portas, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.
-
-#### Recriar a demonstração do zero
-
-Os dados acadêmicos são fictícios. Se quiser recomeçar ou se o banco local ficar incompatível após mudanças no esquema, execute na raiz do repositório após o [início rápido](#início-rápido). **O primeiro comando remove os volumes de MySQL e RabbitMQ deste Compose, inclusive contas, hábitos e mensagens.** Para apenas parar a aplicação, omita `--volumes`.
+> [!WARNING]
+> O comando `down --volumes` apaga contas, sessões, hábitos, registros, avisos e mensagens deste ambiente local. Use-o somente para reiniciar a demonstração com dados descartáveis.
 
 ```sh
 docker compose -f infra/docker-compose.yml down --volumes
 docker compose -f infra/docker-compose.yml up -d --build --wait
 ```
 
-O Flyway recria as tabelas na inicialização. Cadastre uma nova conta para usar a aplicação. Se o navegador ainda tiver uma sessão antiga, saia e faça login novamente.
+O Flyway recria as tabelas durante a inicialização. Cadastre uma nova conta para continuar.
+
+### Migrações MySQL
+
+Os dois serviços compartilham um banco exclusivo do MindFocus. Cada um aplica suas migrações com o Flyway e valida as entidades com o Hibernate. Se mudar `MYSQL_DATABASE`, ajuste também `SPRING_DATASOURCE_URL`.
+
+| Serviço | Histórico do Flyway | Tabelas gerenciadas |
+| --- | --- | --- |
+| [Hábitos](Back-end/habito-service/src/main/resources/db/migration) | `flyway_habito_history` | `usuarios`, `sessoes`, `habitos`, `habitos_concluidos`, `frequencias_anteriores` |
+| [Notificações](Back-end/notification-service/src/main/resources/db/migration) | `flyway_notification_history` | `notificacoes` |
+
+<details>
+<summary>Atualização de bancos existentes e novas migrações</summary>
+
+Atualize a interface e as duas APIs juntas. A linha de base 0 permite que cada serviço aplique sua V1 mesmo quando o outro já criou tabelas.
+
+- A [V2](Back-end/habito-service/src/main/resources/db/migration/V2__configuracao_diaria.sql) guarda tipo, meta e unidade em cada registro. Para registros antigos, usa a configuração disponível na migração.
+- A [V3](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) adiciona a revisão do hábito e torna obrigatório o vínculo de cada registro com o hábito.
+- A [V4](Back-end/habito-service/src/main/resources/db/migration/V4__sessoes.sql) persiste sessões. Quem usava uma versão anterior precisa entrar novamente.
+- A [V5](Back-end/habito-service/src/main/resources/db/migration/V5__frequencias.sql) mantém o histórico de frequências. Em hábitos semanais e mensais, usa o último registro como total do período e preserva os anteriores como diários. Sem registros, a frequência atual vale desde a criação.
+
+Para mudar o esquema, crie o próximo SQL na pasta `src/main/resources/db/migration` do serviço responsável. Cada serviço tem numeração própria. Preserve os arquivos já aplicados para evitar divergências de checksum.
+
+</details>
+
+## Desenvolvimento fora dos contêineres
+
+Use JDK 17 ou 21, MySQL 8.0, RabbitMQ e Node.js 22.12+ ou 20.19 na série 20. Crie o banco e configure as [variáveis dos serviços](Back-end/README.md#configuração-local) nos dois processos Java. O Maven não lê `infra/.env` automaticamente.
+
+Abra um terminal por componente. Execute os comandos dentro da pasta indicada.
+
+| Pasta | PowerShell | Linux |
+| --- | --- | --- |
+| `Back-end/habito-service` | `.\mvnw.cmd spring-boot:run` | `./mvnw spring-boot:run` |
+| `Back-end/notification-service` | `.\mvnw.cmd spring-boot:run` | `./mvnw spring-boot:run` |
+| `Front-end` | `npm ci` e depois `npm run dev` | `npm ci` e depois `npm run dev` |
+
+Se as APIs usarem endereços diferentes dos padrões, ajuste as [variáveis do Vite](Front-end/README.md#configuração-de-ambiente).
+
+## Executar as verificações
 
 ### Frontend
 
-Use Node 20.19 na série 20 ou 22.12+ e npm na pasta `Front-end`.
+Na pasta `Front-end`, instale as dependências, execute o ESLint e gere o build de produção.
 
 ```sh
 npm ci
@@ -105,36 +178,40 @@ npm run lint
 npm run build
 ```
 
-O lint exige zero avisos. O build executa o TypeScript antes de gerar os arquivos de produção em `dist`.
+### Serviços Java
+
+Execute em cada pasta de serviço, `Back-end/habito-service` e `Back-end/notification-service`. O Maven Wrapper baixa as dependências na primeira execução.
+
+| Suíte | PowerShell | Linux |
+| --- | --- | --- |
+| Testes isolados com H2 e RabbitMQ simulado | `.\mvnw.cmd test` | `./mvnw test` |
+| Integração com MySQL e RabbitMQ via Testcontainers, requer Docker | `.\mvnw.cmd "-Dtest=*IT" test` | `./mvnw '-Dtest=*IT' test` |
+
+### Fluxos completos e medições com Docker
+
+Use Docker Compose, Node.js e Chrome. Na pasta `infra`, execute `npm ci` uma vez. Depois, rode os comandos abaixo **um por vez**. Cada suíte cria e remove seu próprio ambiente com dados fictícios.
+
+| Comando | O que verifica |
+| --- | --- |
+| `npm run test:demo` | Roteiro de apresentação em telas de celular e desktop |
+| `npm run test:migrations` | Banco vazio, passagem da V4 para a V5 com registros e sessões após reinício |
+| `npm test` | Fluxos HTTP e Chrome com perfil Spring `docker`, recuperação do RabbitMQ e medições por rota |
+| `npm test -- --local` | Mesmos fluxos com perfil Spring `default` e navegador em UTC, ainda com infraestrutura descartável no Docker |
+
+As APIs de teste usam as portas `18080` e `18090`. Para alterá-las, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`. Para usar Edge, defina `BROWSER_CHANNEL=msedge`.
+
+### Desempenho do painel
+
+Na [validação da etapa 7](PLAN.md#validação-local-da-etapa-7-em-20122026), a quantidade de requisições e consultas permaneceu igual com 1 e 50 hábitos. A [suíte de desempenho](infra/tests/flows.mjs) verifica os [limites por rota](PLAN.md#7d-interface-desempenho-e-regressão) no build de produção. O volume de dados retornado pela lista cresce com a quantidade de hábitos.
+
+| Cenário | Requisições GET | Consultas SELECT |
+| --- | ---: | ---: |
+| Abertura de Hoje | 5 | 14 |
+| Abertura de Rotina | 2 | 5 |
+| Troca do intervalo para 7 ou 30 dias com 50 hábitos | 1 | 3 |
 
 ### Integração contínua
 
-O [workflow de CI](.github/workflows/ci.yml) verifica pushes e pull requests com mudanças além de Markdown. Ele executa a suíte padrão de cada serviço duas vezes no Windows e no Linux com JDK 17. No Linux, também verifica o lint e o build do frontend, executa os testes com Testcontainers e valida as migrações e os fluxos HTTP e Chrome nos dois perfis da aplicação. O ensaio de apresentação (`npm run test:demo`) continua local.
+O [workflow de CI](.github/workflows/ci.yml) executa os testes Java duas vezes no Windows e no Linux com JDK 17. No Linux, também executa lint, build, Testcontainers, migrações e os dois perfis dos fluxos integrados. O ensaio de apresentação é local. Alterações exclusivas em Markdown ficam fora do workflow.
 
-## Execução com Docker Compose
-
-O [Compose de desenvolvimento](infra/docker-compose.yml) usa o projeto `mindfocus-local` e volumes persistentes próprios. Siga o [início rápido](#início-rápido). Versões anteriores com o nome `infra` têm volumes separados. Pare a pilha antiga se ela ainda ocupar as portas. Ao trocar `MYSQL_DATABASE`, ajuste também `SPRING_DATASOURCE_URL`. O padrão é `mindfocus`.
-
-| Serviço | Porta no contêiner | Acesso local padrão |
-| --- | --- | --- |
-| MySQL 8.0 | 3306 | Apenas na rede do Compose |
-| RabbitMQ | 5672 e 15672 | AMQP em 5673 no host e [painel](http://localhost:15672) |
-| Hábitos | 8080 | [API de hábitos](http://localhost:8080) |
-| Notificações | 8090 | [API de notificações](http://localhost:8090) |
-| Frontend | 80 | [Aplicação](http://localhost:5173) |
-
-Para parar a pilha preservando os volumes, execute `docker compose -f infra/docker-compose.yml down`.
-
-## Desenvolvimento fora dos contêineres
-
-Use JDK 17 ou 21, MySQL 8.0 e RabbitMQ. Crie o banco de desenvolvimento e configure as conexões **antes** de iniciar os serviços. Confira `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` e as [variáveis do broker e do JWT](Back-end/README.md#configuração-local) nos dois processos. Mantenha valores pessoais fora do Git.
-
-Em terminais separados, entre em `Back-end/habito-service` e `Back-end/notification-service`. Em cada pasta, execute `.\mvnw.cmd spring-boot:run` no Windows ou `./mvnw spring-boot:run` no Linux.
-
-Em `Front-end`, use Node 20.19 na série 20 ou 22.12+ e execute `npm ci` e `npm run dev`. Consulte a [configuração das duas APIs no Vite](Front-end/README.md#configuração-de-ambiente).
-
-## Mensageria
-
-Crie, edite e exclua um hábito. Abra o [sino no dashboard](Front-end/README.md#notificações-internas) para conferir um aviso por ação e marcar um deles como lido. Registrar progresso ou concluir uma meta não gera aviso. O [contrato do RabbitMQ](Back-end/README.md#integração-com-rabbitmq) descreve a entrega e a recuperação de mensagens.
-
-Em um broker novo, o projeto declara apenas `habito.criado.listener.queue` e `habito.criado.listener.queue.errors`. Volumes antigos preservam as filas duráveis e os vínculos anteriores. No [painel local](http://localhost:15672), em **Exchanges → mindfocus.event.exchange → Bindings**, use **Unbind** nos vínculos antigos de `mindfocus.notification.queue`, `mindfocus.habito.queue`, `mindfocus.audit.queue` e `mindfocus.schedule.queue`, se existirem. Isso interrompe as cópias sem apagar as mensagens ou alterar o MySQL. Mantenha o vínculo com `habito.criado.listener.queue`.
+[Histórico de execuções no GitHub Actions](https://github.com/nicolasRotta1/MindFocus/actions/workflows/ci.yml) · [Plano de refatoração e resultados](PLAN.md)
