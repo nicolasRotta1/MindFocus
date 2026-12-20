@@ -179,4 +179,9 @@ Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`. O dashboard ma
 
 **Validação local da 3A simplificada em 15/12/2026** — passaram os seis testes Java, incluindo dois com Testcontainers, o teste de criação e reinício do MySQL e os fluxos de navegador nos perfis `docker` e `default`. Lint e build passaram, com aviso de dados desatualizados do pacote `baseline-browser-mapping`. Os testes usaram ambientes descartáveis e deixaram o banco de desenvolvimento intacto.
 
-Em cada bloco, testar o comportamento alterado e atualizar os documentos afetados. Para a verificação integrada, executar [os testes locais](README.md#executar-as-verificações) em sequência, com dados sintéticos. Incluir `npm run test:migrations` ao mudar persistência, o lint e o build ao mudar o frontend e os fluxos HTTP e Chrome ao alterar a integração. Conferir o diff, commitar e verificar o push. Se houver mudanças além de Markdown, acompanhar o resultado do GitHub Actions.
+### Quando executar os testes
+
+- **Subetapas intermediárias** — implementar as mudanças, escrever os testes necessários, revisar o diff e registrar as verificações pendentes. Fazer commit com `[skip ci]` e conferir o push. Adiar a execução dos testes, o lint, o build e a criação de contêineres até o fim da etapa principal.
+- **Fechamento da etapa principal** — executar as [verificações locais](README.md#executar-as-verificações) sobre as mudanças acumuladas, incluindo lint, build, testes Java, Testcontainers, migrações, fluxos integrados nos dois perfis e ensaio da apresentação. Usar dados sintéticos e ambientes descartáveis. Corrigir falhas, atualizar o plano, fazer o commit final de código sem `[skip ci]`, conferir o push e verificar o GitHub Actions.
+
+Na etapa 7, a 7A já foi validada. A 7B e a 7C seguem o fluxo intermediário. A 7D encerra a etapa e inclui a validação conjunta.
