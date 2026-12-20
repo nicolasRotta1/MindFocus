@@ -88,10 +88,10 @@ export default function Dashboard() {
                 <HabitoFilter value={filters} onChange={setFilters} />
                 {error && <p role="alert">{error}</p>}
                 {shown?.map(habit => (
-                  <HabitCard key={habit.id} habit={habit} busy={busy} onEdit={() => setEditing(habit)}
+                  <HabitCard key={habit.revisao} habit={habit} busy={busy} onEdit={() => setEditing(habit)}
                     onSave={save} onDelete={() => {
                       if (confirm('Excluir “' + habit.nome + '” e todos os seus registros?')) {
-                        void save(() => deleteHabit(habit.id), true);
+                        void save(() => deleteHabit(habit), true);
                       }
                     }} />
                 ))}
@@ -115,7 +115,12 @@ export default function Dashboard() {
         )}
       </main>
       {editing !== undefined && (
-        <NewHabitModal editing={editing} onClose={() => setEditing(undefined)} onSaved={() => {
+        <NewHabitModal editing={editing} onClose={() => setEditing(undefined)} onConflict={message => {
+          setEditing(undefined);
+          setFilters({});
+          setError(message);
+          refresh();
+        }} onSaved={() => {
           setEditing(undefined);
           setFilters({});
           setError('');

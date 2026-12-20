@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,14 +29,17 @@ public class HabitoConcluidoController {
     }
 
     @PostMapping("/{habitoId}/concluir")
-    public HabitoConcluidoService.RegistroDiario concluirHoje(@PathVariable UUID habitoId,
-                                                             @RequestParam(required = false) Double valor) {
-        return concluidoService.registrarHoje(habitoId, valor);
+    public HabitoConcluidoService.RegistroDiario concluirHoje(
+            @PathVariable UUID habitoId,
+            @RequestHeader(value = "If-Match", required = false) String revisao,
+            @RequestParam(required = false) Double valor) {
+        return concluidoService.registrarHoje(habitoId, valor, revisao);
     }
 
     @PostMapping("/{habitoId}/desconcluir")
-    public ResponseEntity<?> desconcluirHoje(@PathVariable UUID habitoId) {
-        concluidoService.desfazerHoje(habitoId);
+    public ResponseEntity<?> desconcluirHoje(@PathVariable UUID habitoId,
+            @RequestHeader(value = "If-Match", required = false) String revisao) {
+        concluidoService.desfazerHoje(habitoId, revisao);
         return ResponseEntity.ok(Map.of(
                 "mensagem", "Registro de hoje removido.",
                 "habitoId", habitoId,

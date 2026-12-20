@@ -74,6 +74,8 @@ Use um banco exclusivo do MindFocus. A linha de base 0 permite que cada serviço
 
 A [V2 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V2__configuracao_diaria.sql) guarda tipo, meta e unidade em cada registro diário. Para registros já existentes, usa a configuração do hábito no momento da migração. As configurações anteriores não estavam armazenadas.
 
+A [V3 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) adiciona um contador de revisão e exige o vínculo de cada registro diário com o hábito. Atualize o frontend e a API de hábitos juntos. Clientes antigos precisam enviar a [revisão do hábito](Back-end/README.md#revisão-do-hábito) ao editar, excluir, registrar ou desfazer.
+
 Para mudar uma tabela, crie o próximo arquivo SQL na pasta `src/main/resources/db/migration` do serviço responsável, por exemplo `V3__descricao.sql` em hábitos. Preserve os arquivos já aplicados para evitar divergências de checksum. Cada serviço tem sua própria numeração.
 
 Em `infra`, após `npm ci`, execute `npm run test:migrations`. O [teste](infra/tests/migrations.mjs) cria um MySQL descartável, inicia os dois serviços, verifica as tabelas e confere se os históricos permanecem iguais após o reinício. Execute separadamente de `npm test`, pois as suítes usam as mesmas portas. Para trocar as portas, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`.

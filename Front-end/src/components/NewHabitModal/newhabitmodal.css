@@ -7,6 +7,11 @@ dialog::backdrop { background: #09292299 }
 dialog .row { margin-bottom: 1.3rem }
 dialog .actions { justify-content: flex-end; margin-top: .6rem }
 .habit-goal:not([hidden]) { display: grid; grid-template-columns: 1fr 1.4fr; gap: .75rem }
+.discard-today {
+  display: flex; align-items: flex-start; gap: .7rem; padding: .85rem;
+  color: #882d0c; background: #ffede4; border-radius: .6rem; cursor: pointer;
+}
+.discard-today input { flex: none; width: 1.15rem; height: 1.15rem; margin-top: .1rem; accent-color: var(--accent) }
 @media (max-width: 380px) {
   dialog .actions { flex-direction: column-reverse; align-items: stretch }
 }

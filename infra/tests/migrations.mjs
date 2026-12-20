@@ -18,11 +18,15 @@ await withStack(async (_, db) => {
       const [rows] = await db.query('SELECT * FROM ?? ORDER BY installed_rank', [table])
       assert.ok(rows.every(row => Number(row.success) === 1), 'Falha em ' + table)
       const versions = rows.filter(row => row.type === 'SQL').map(row => row.version)
-      assert.deepEqual(versions, table === 'flyway_habito_history' ? ['1', '2'] : ['1'], table)
+      assert.deepEqual(versions, table === 'flyway_habito_history' ? ['1', '2', '3'] : ['1'], table)
       result[table] = rows
     }
     return result
   }
+
+  await assert.rejects(db.query(
+    "INSERT INTO habitos_concluidos (id, habito_id, date, tipo) VALUES (UUID_TO_BIN(UUID()), NULL, CURDATE(), 'SIM_NAO')"
+  ), { code: 'ER_BAD_NULL_ERROR' })
 
   const before = await migrations()
   compose('stop', ...services)

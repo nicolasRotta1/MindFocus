@@ -63,7 +63,7 @@ public class HabitoController {
     @PostMapping
     public ResponseEntity<HabitoResponse> criarHabito(@Valid @RequestBody HabitoRequest dto) {
         HabitoResponse habitoCriado = habitoService.criarHabito(dto);
-        return new ResponseEntity<>(habitoCriado, HttpStatus.CREATED);
+        return ResponseEntity.status(HttpStatus.CREATED).eTag(habitoCriado.revisao()).body(habitoCriado);
     }
 
     // ============================
@@ -71,7 +71,8 @@ public class HabitoController {
     // ============================
     @GetMapping("/{id}")
     public ResponseEntity<HabitoResponse> buscarPorId(@PathVariable UUID id) {
-        return ResponseEntity.ok(habitoService.consultarHabito(id));
+        var habito = habitoService.consultarHabito(id);
+        return ResponseEntity.ok().eTag(habito.revisao()).body(habito);
     }
 
 
@@ -81,10 +82,12 @@ public class HabitoController {
     @PutMapping("/{id}")
     public ResponseEntity<HabitoResponse> atualizarHabito(
             @PathVariable UUID id,
+            @RequestHeader(value = "If-Match", required = false) String revisao,
+            @RequestParam(defaultValue = "false") boolean descartarRegistroHoje,
             @Valid @RequestBody HabitoRequest dtoAtualizado
     ) {
-        HabitoResponse habito = habitoService.atualizarHabito(id, dtoAtualizado);
-        return ResponseEntity.ok(habito);
+        HabitoResponse habito = habitoService.atualizarHabito(id, dtoAtualizado, revisao, descartarRegistroHoje);
+        return ResponseEntity.ok().eTag(habito.revisao()).body(habito);
     }
 
     // ============================
@@ -92,8 +95,9 @@ public class HabitoController {
     // ============================
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deletarHabito(@PathVariable UUID id) {
-        habitoService.deletarHabito(id);
+    public void deletarHabito(@PathVariable UUID id,
+                              @RequestHeader(value = "If-Match", required = false) String revisao) {
+        habitoService.deletarHabito(id, revisao);
     }
 
 }

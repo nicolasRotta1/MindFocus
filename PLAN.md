@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapas 1 a 6 concluídas.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapas 1 a 6 e 7A concluídas. A próxima é a 7B.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -13,6 +13,10 @@
 | 4 | Concluída | Dashboard e rotina com número constante de consultas nos cenários medidos |
 | 5 | Concluída | Uma fila de entrega, uma de erros e leitura de avisos pelo sino do dashboard |
 | 6 | Concluída | Interface revisada e roteiro de apresentação reproduzível |
+| 7A | Concluída | Progresso preservado nas edições e gravações concorrentes protegidas |
+| 7B | Pendente | Autenticação, sessões e fusos horários |
+| 7C | Pendente | Critérios do histórico e das frequências |
+| 7D | Pendente | Interface, desempenho e testes de regressão |
 
 ## Arquitetura e limites
 
@@ -57,7 +61,7 @@ Com 50 hábitos, 100 chamadas a `/stats` e 50 a `/concluido-hoje` explicavam 150
 
 - [x] Manter [V1 de hábitos](Back-end/habito-service/src/main/resources/db/migration/V1__initial.sql) e [V1 de notificações](Back-end/notification-service/src/main/resources/db/migration/V1__initial.sql). Cada serviço usa seu histórico no MySQL. A linha de base 0 permite aplicar a V1 quando o outro serviço já criou tabelas.
 - [x] Usar o Flyway do Spring Boot e `ddl-auto=validate` no MySQL. Remover a comparação manual de metadados, os contratos paralelos e o bloqueio compartilhado da antiga 3A.1.
-- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as quatro tabelas de domínio, a V1 de cada serviço, a V2 de hábitos e a estabilidade dos históricos.
+- [x] Substituir a suíte de compatibilidade com versões antigas pelo [teste de banco novo e reinício](infra/tests/migrations.mjs). Conferir as quatro tabelas de domínio, a V1 de cada serviço, as V2 e V3 de hábitos e a estabilidade dos históricos.
 
 Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável. Usar um banco exclusivo do projeto. Se a base fictícia ficar incompatível, [recriar a demonstração](README.md#recriar-a-demonstração-do-zero). Não há exigência de recuperar dados antigos, reconstruir metas passadas ou testar o retorno a binários anteriores.
 
@@ -65,8 +69,8 @@ Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável.
 
 #### 3B.1. Preservar o dia ao editar
 
-- [x] Separar os campos editáveis do estado diário no [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) e na [API](Back-end/README.md#hábitos). Para renomear, basta enviar o nome no PUT. A criação usa os padrões da entidade. A edição preserva os campos omitidos e ignora tentativas de definir progresso, conclusão ou status.
-- [x] Salvar meta e unidade. A meta quantitativa deve ser positiva. Ao mudar a meta ou o tipo, recalcular o dia com o registro existente. Ao trocar para `SIM_NAO`, remover meta e unidade. A 3B.3 preserva a configuração de cada data anterior.
+- [x] Separar os campos editáveis do estado diário no [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) e na [API](Back-end/README.md#hábitos). Para renomear, basta enviar o nome no corpo do PUT com a revisão da 7A no cabeçalho. A criação usa os padrões da entidade. A edição preserva os campos omitidos e ignora tentativas de definir progresso, conclusão ou status.
+- [x] Salvar meta e unidade. A meta quantitativa deve ser positiva. Ao mudar a meta na mesma unidade, recalcular o dia com o registro existente. Para troca de tipo ou unidade, seguir a 7A. Ao trocar para `SIM_NAO`, remover meta e unidade. A 3B.3 preserva a configuração de cada data anterior.
 - [x] Verificar nos [testes integrados](infra/tests/flows.mjs) que renomear e recarregar mantém 4 de 10 (40%) e depois 10 de 10 (100%) no cartão, na API e no histórico. Confirmar no MySQL um único registro com o mesmo ID e valor antes e depois de cada edição.
 
 #### 3B.2. Unificar o registro diário
@@ -140,7 +144,24 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 
 **Ambiente** — o Compose local usa o projeto `mindfocus-local` e volumes próprios. O broker publica AMQP em 5673 por padrão porque a porta 5672 estava ocupada no host. O [gerador](infra/init-env.mjs) cria quatro valores aleatórios em `infra/.env` e preserva o arquivo se ele já existir. A suíte integrada usa seu próprio Compose descartável.
 
+## 7. Correções após a revisão
+
+### 7A. Integridade do progresso e concorrência
+
+- [x] Preservar o registro diário ao mudar nome, frequência ou meta na mesma unidade. Aceitar metas decimais positivas. Ao mudar tipo ou unidade com registro hoje, exigir confirmação no [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) e no PUT. Remover apenas o registro incompatível de hoje na mesma transação.
+- [x] Exigir a [revisão do hábito](Back-end/README.md#revisão-do-hábito) na edição, na exclusão e nos dois POSTs de progresso. Validar a versão e o dia após bloquear a linha. Rejeitar revisões antigas sem sobrescrever os dados. Fechar o editor desatualizado e recarregar o painel.
+- [x] Aplicar a [V3](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) pelo Flyway. Iniciar a versão em zero e exigir `habito_id` em cada registro diário.
+- [x] Verificar [concorrência e trocas de configuração](infra/tests/progress.mjs), meia-noite em dois fusos, estabilidade do histórico, rollback, migrações, ensaio e fluxos integrados.
+
+### Pendências da revisão
+
+- **7B** — ajustar a duração e a identidade de cada sessão, a revogação nos dois serviços e o horário das notificações.
+- **7C** — definir como contar hábitos e dias no histórico e confirmar as regras de acúmulo semanal e mensal antes de mudar os cálculos.
+- **7D** — carregar o gráfico sem bloquear os cartões, revisar a atualização do dia ao retomar a aba e definir limites de chamadas e consultas nos testes.
+
 ## Verificação e entrega
+
+**Validação local da etapa 7A em 20/12/2026** — passaram os 14 testes Java, incluindo três com Testcontainers, o lint, o build, as migrações com reinício, o ensaio em 390 e 1.280 px e os fluxos HTTP e Chrome nos perfis `docker` e `default`. Com duas gravações concorrentes na mesma revisão, uma recebeu HTTP 200 e a outra HTTP 412. Uma autorização antiga de descarte não apagou o valor corrigido em outra sessão. A troca de 4/10 páginas para sim ou não e depois para 3 horas deixou o dia sem registro. Em um MySQL descartável com a V2 populada, a V3 iniciou a versão em zero e preservou os registros de 10/10 e 4/10 páginas e o resumo de 40%. O dashboard manteve 5 GETs e 14 SELECTs com 1 e 50 hábitos.
 
 **Validação local da etapa 6 em 19/12/2026** — passaram os 13 testes Java com JDK 21, incluindo três com Testcontainers, a instalação limpa, o lint e o build do frontend com Node 26.15 e o ensaio completo nos dois tamanhos de tela. O Compose de desenvolvimento iniciou os cinco serviços com volumes novos. No Chrome, a navegação e os formulários couberam em 320, 390, 430, 768, 1.024 e 1.440 px, inclusive com nomes longos. Falhas simuladas na lista, no formulário e no histórico permitiram nova tentativa. A falha ao salvar preservou o rascunho. A conferência das saídas do Compose não encontrou os quatro valores gerados nem tokens JWT.
 

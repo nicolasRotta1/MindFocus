@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { withStack } from './stack.mjs'
 import { checkNotifications, checkRecovery } from './recovery.mjs'
-import { checkDailyProgress, checkCorrection } from './progress.mjs'
+import { checkDailyProgress, checkCorrection, checkChanges } from './progress.mjs'
 import { checkCalendar } from './calendar.mjs'
 import { measure } from './metrics.mjs'
 
@@ -25,18 +25,23 @@ async function api(path, token, body, method = body ? 'POST' : 'GET', expected, 
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000),
   })
-  if (expected) assert.equal(response.status, expected, method + ' ' + path)
+  if (Array.isArray(expected)) assert.ok(expected.includes(response.status), path + ' retornou HTTP ' + response.status)
+  else if (expected) assert.equal(response.status, expected, method + ' ' + path)
   else assert.ok(response.ok, path + ' retornou HTTP ' + response.status)
   if (!response.ok) {
     const error = await response.json()
     assert.deepEqual(Object.keys(error).sort(), ['error', 'errors', 'message', 'status', 'timestamp'])
-    assert.equal(error.status, expected)
+    assert.equal(error.status, response.status)
     assert.ok(error.message && error.timestamp)
     assert.ok(!JSON.stringify(error).includes(password))
     return error
   }
   const content = await response.text()
-  if (response.headers.get('content-type')?.includes('application/json')) return JSON.parse(content)
+  if (response.headers.get('content-type')?.includes('application/json')) {
+    const result = JSON.parse(content)
+    if (result.revisao) assert.equal(response.headers.get('etag'), result.revisao)
+    return result
+  }
   return content
 }
 
@@ -103,17 +108,20 @@ async function checkHttp() {
   const originalEvent = await checkNotifications(api, token)
   const habit = await createHabit(token, 'Leitura')
   assert.deepEqual(habit, {
-    id: habit.id, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
+    id: habit.id, revisao: habit.revisao, registradoHoje: false, nome: 'Leitura', tipo: 'SIM_NAO', frequencia: 'DIARIO', concluido: false,
     progresso: 0, status: 'PENDENTE', streakAtual: 0,
     dataConsulta: habit.dataConsulta, criadoEm: habit.criadoEm, atualizadoEm: habit.atualizadoEm,
   })
   assert.ok(habit.id && habit.criadoEm && habit.atualizadoEm)
   const path = '/habitos/' + habit.id
-  const { data, conclusaoId } = await api(path + '/concluir', token, {})
+  const revisionOfHabit = async () => (await api(path, token)).revisao
+  assert.ok(habit.revisao)
+  await api(path + '/concluir', token, {}, 'POST', 428)
+  const { data, conclusaoId } = await api(path + '/concluir', token, {}, 'POST', 200, habit.revisao)
   assert.ok(conclusaoId)
   assert.equal(habit.dataConsulta, data)
   assert.equal(habit.criadoEm.split('T')[0], data)
-  assert.equal((await api(path + '/concluir', token, {})).conclusaoId, conclusaoId)
+  assert.equal((await api(path + '/concluir', token, {}, 'POST', 200, await revisionOfHabit())).conclusaoId, conclusaoId)
   assert.ok((await api(path + '/concluido-hoje', token)).concluidoHoje)
   const history = await api(path + '/historico?de=' + data + '&ate=' + data, token)
   assert.deepEqual(history.datasConcluidas, [data])
@@ -123,14 +131,14 @@ async function checkHttp() {
   })
   const renamed = await api(path, token, {
     nome: 'Ler', concluido: false, progresso: 0, status: 'PENDENTE',
-  }, 'PUT')
+  }, 'PUT', 200, await revisionOfHabit())
   assert.equal(renamed.nome, 'Ler')
   assert.equal(renamed.concluido, true)
   assert.equal(renamed.progresso, 100)
   assert.equal(renamed.status, 'CONCLUIDO')
-  await api(path + '/concluir?valor=1', token, {}, 'POST', 400)
-  await api(path + '/desconcluir', token, {})
-  await api(path + '/desconcluir', token, {})
+  await api(path + '/concluir?valor=1', token, {}, 'POST', 400, renamed.revisao)
+  await api(path + '/desconcluir', token, {}, 'POST', 200, await revisionOfHabit())
+  await api(path + '/desconcluir', token, {}, 'POST', 200, await revisionOfHabit())
   assert.equal((await api(path + '/stats', token)).totalConclusoes, 0)
   console.log('HTTP: cadastro, login, perfil, validação, criação, conclusão, estatísticas e histórico OK')
   return { token, originalEvent }
@@ -232,29 +240,29 @@ async function checkHabitEdit(page, frontend, database) {
     assert.equal(await card.getByText(concluido ? '1 dia seguido' : '0 dias seguidos').count(), 1)
     const saved = await api(path, token)
     assert.deepEqual(saved, { ...habit, ...config, progresso, status, concluido,
-      valorHoje: valor, streakAtual: Number(concluido), atualizadoEm: saved.atualizadoEm })
+      registradoHoje: true, revisao: saved.revisao, valorHoje: valor, streakAtual: Number(concluido), atualizadoEm: saved.atualizadoEm })
     const history = await api(path + '/historico-progresso?de=' + dataConsulta + '&ate=' + dataConsulta, token)
     assert.deepEqual(history.historico, [{
       data: dataConsulta, valor, progresso, tipo: config.tipo, metaValor: config.metaValor, unidade: config.unidade,
     }])
     assert.deepEqual(await readRows(), before)
   }
-  await api(path, token, { nome: 'Ler', metaValor: 0 }, 'PUT', 400)
-  await api(path, token, { nome: 'Ler', metaValor: 20, unidade: 'minutos', frequencia: 'SEMANAL' }, 'PUT')
-  const current = await api(path, token)
+  const before = await api(path, token)
+  for (const metaValor of [0, -1]) {
+    await api(path, token, { nome: 'Ler', metaValor }, 'PUT', 400, before.revisao)
+  }
+  const current = await api(path, token, {
+    nome: 'Ler', metaValor: 20, unidade: ' páginas ', frequencia: 'SEMANAL',
+  }, 'PUT', 200, before.revisao)
   assert.equal(current.metaValor, 20)
-  assert.equal(current.unidade, 'minutos')
+  assert.equal(current.unidade, 'páginas')
   assert.equal(current.frequencia, 'SEMANAL')
   assert.equal(current.progresso, 50)
   assert.equal(current.concluido, false)
   assert.equal(current.status, 'PENDENTE')
-  const renamed = await api(path, token, { nome: 'Leitura' }, 'PUT')
-  assert.deepEqual(renamed, { ...current, nome: 'Leitura', atualizadoEm: renamed.atualizadoEm })
-  const simple = await api(path, token, { nome: 'Ler', tipo: 'SIM_NAO' }, 'PUT')
-  assert.equal(simple.metaValor, undefined)
-  assert.equal(simple.unidade, undefined)
-  assert.equal(simple.concluido, true)
-  await api(path, token, undefined, 'DELETE', 204)
+  const renamed = await api(path, token, { nome: 'Leitura' }, 'PUT', 200, current.revisao)
+  assert.deepEqual(renamed, { ...current, nome: 'Leitura', revisao: renamed.revisao, atualizadoEm: renamed.atualizadoEm })
+  await checkChanges(page, api, token, await api(path, token))
   console.log('Edição em 4/10 e 10/10: cartão após recarga, API, histórico e registro único no MySQL OK')
   await checkCorrection(page, database, api, token)
 }
@@ -400,7 +408,7 @@ async function checkDeletion(page, frontend, database, firstToken) {
 
   const { usuarioId } = await api('/habitos/dashboard/usuario', token)
   const habit = await createHabit(token, 'Hábito do celular')
-  await api('/habitos/' + habit.id + '/concluir', token, {})
+  await api('/habitos/' + habit.id + '/concluir', token, {}, 'POST', 200, habit.revisao)
   const counts = async () => {
     const [rows] = await database.execute(
       'SELECT (SELECT COUNT(*) FROM mindfocus_test.usuarios WHERE id = UUID_TO_BIN(?)) AS usuarios, ' +

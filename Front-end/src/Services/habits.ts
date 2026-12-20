@@ -21,6 +21,8 @@ export interface HabitResponse extends HabitRequest {
   concluido: boolean;
   progresso: number;
   valorHoje?: number;
+  registradoHoje: boolean;
+  revisao: string;
   streakAtual: number;
   status: HabitStatus;
   dataConsulta: string;

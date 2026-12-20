@@ -34,12 +34,13 @@ export async function checkNotifications(api, token) {
   compose('stop', 'notification-service')
   const created = 'Alongamento'
   const updated = 'Respirar'
-  const { id } = await api('/habitos', token, { nome: created })
+  const { id, revisao } = await api('/habitos', token, { nome: created })
   const path = '/habitos/' + id
-  await api(path, token, { nome: updated }, 'PUT')
-  await api(path + '/concluir', token, {})
-  assert.equal((await api(path, token)).concluido, true)
-  await api(path, token, undefined, 'DELETE', 204)
+  const edited = await api(path, token, { nome: updated }, 'PUT', 200, revisao)
+  await api(path + '/concluir', token, {}, 'POST', 200, edited.revisao)
+  const done = await api(path, token)
+  assert.equal(done.concluido, true)
+  await api(path, token, undefined, 'DELETE', 204, done.revisao)
   assert.deepEqual(await api('/habitos', token), [])
 
   const queues = await broker('queues/%2F')

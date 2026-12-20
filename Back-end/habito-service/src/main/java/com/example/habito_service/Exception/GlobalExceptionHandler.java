@@ -71,8 +71,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> precondition(org.springframework.web.server.ResponseStatusException ex) {
         return switch (ex.getStatusCode().value()) {
-            case 412 -> error(HttpStatus.PRECONDITION_FAILED, "O perfil mudou. Recarregue os dados antes de salvar.");
-            case 428 -> error(HttpStatus.PRECONDITION_REQUIRED, "Consulte a versão atual do perfil antes de editar.");
+            case 409 -> error(HttpStatus.CONFLICT, ex.getReason());
+            case 412 -> error(HttpStatus.PRECONDITION_FAILED, ex.getReason() != null ? ex.getReason()
+                    : "O perfil mudou. Recarregue os dados antes de salvar.");
+            case 428 -> error(HttpStatus.PRECONDITION_REQUIRED, ex.getReason() != null ? ex.getReason()
+                    : "Consulte a versão atual do perfil antes de editar.");
             default -> unexpected(ex);
         };
     }

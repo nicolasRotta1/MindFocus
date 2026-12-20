@@ -12,6 +12,8 @@ import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.example.habito_service.dto.HabitoEvent;
 import com.example.habito_service.dto.HabitoRequest;
@@ -117,10 +119,23 @@ public class HabitoService {
     }
 
     // Serializa edições e registros do mesmo hábito, mesmo antes de existir uma linha do dia.
-    public Habito buscarParaAtualizar(UUID id) {
+    public Habito buscarParaAtualizar(UUID id, String revisao) {
         UUID usuarioId = usuarioService.buscarUsuarioLogado().getId();
-        return habitoRepository.findForUpdateByIdAndUsuarioId(id, usuarioId)
+        Habito habito = habitoRepository.findForUpdateByIdAndUsuarioId(id, usuarioId)
                 .orElseThrow(() -> new HabitoNotFoundException("Hábito não encontrado para este usuário"));
+
+        // O dia pode virar enquanto aguardamos o bloqueio. Ler o relógio uma vez, após obtê-lo.
+        LocalDateTime agora = LocalDateTime.now(clock);
+        if (revisao == null || revisao.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_REQUIRED,
+                    "Consulte a revisão do hábito antes de alterar.");
+        }
+        if (!habito.revisao(agora.toLocalDate()).equals(revisao)) {
+            throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED,
+                    "O hábito ou o dia mudou. Confira os dados atuais antes de tentar novamente.");
+        }
+        habito.marcarAlteracao(agora);
+        return habito;
     }
 
     private void aplicarConfiguracao(Habito habito, HabitoRequest dto) {
@@ -144,12 +159,20 @@ public class HabitoService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public HabitoResponse atualizarHabito(UUID id, HabitoRequest dto) {
-        Habito habito = buscarParaAtualizar(id);
-        LocalDateTime agora = LocalDateTime.now(clock);
+    public HabitoResponse atualizarHabito(UUID id, HabitoRequest dto, String revisao, boolean descartarRegistroHoje) {
+        Habito habito = buscarParaAtualizar(id, revisao);
+        LocalDateTime agora = habito.getAtualizadoEm();
+        LocalDate hoje = agora.toLocalDate();
         aplicarConfiguracao(habito, dto);
-        habito.setAtualizadoEm(agora);
-        habito.recalcularProgresso(agora.toLocalDate());
+        if (habito.registroIncompativel(hoje)) {
+            if (!descartarRegistroHoje) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Para mudar o tipo ou a unidade, confirme a remoção do registro de hoje.");
+            }
+            habito.desfazer(hoje);
+        } else {
+            habito.recalcularProgresso(hoje);
+        }
         habitoRepository.flush();
 
         notificar(habito, "ATUALIZADO", agora);
@@ -157,10 +180,10 @@ public class HabitoService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void deletarHabito(UUID id) {
-        Habito habito = buscarParaAtualizar(id);
+    public void deletarHabito(UUID id, String revisao) {
+        Habito habito = buscarParaAtualizar(id, revisao);
         habitoRepository.delete(habito);
-        notificar(habito, "DELETADO", LocalDateTime.now(clock));
+        notificar(habito, "DELETADO", habito.getAtualizadoEm());
     }
 
     private void notificar(Habito habito, String acao, LocalDateTime agora) {

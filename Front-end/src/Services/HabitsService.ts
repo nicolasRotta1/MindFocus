@@ -20,13 +20,18 @@ export const createHabit = async (payload: HabitRequest): Promise<HabitResponse>
   return data;
 };
 
-export const updateHabit = async (id: string, payload: HabitRequest): Promise<HabitResponse> => {
-  const { data } = await api.put(`${API_ENDPOINTS.HABITO.BASE}/${id}`, payload);
+const headers = (habit: HabitResponse) => ({ 'If-Match': habit.revisao });
+
+export const updateHabit = async (habit: HabitResponse, payload: HabitRequest, discardToday: boolean): Promise<HabitResponse> => {
+  const { data } = await api.put(`${API_ENDPOINTS.HABITO.BASE}/${habit.id}`, payload, {
+    headers: headers(habit),
+    params: discardToday ? { descartarRegistroHoje: true } : undefined,
+  });
   return data;
 };
 
-export const deleteHabit = async (id: number | string): Promise<void> => {
-  await api.delete(`${API_ENDPOINTS.HABITO.BASE}/${id}`);
+export const deleteHabit = async (habit: HabitResponse): Promise<void> => {
+  await api.delete(`${API_ENDPOINTS.HABITO.BASE}/${habit.id}`, { headers: headers(habit) });
 };
 
 interface Completion {
@@ -45,13 +50,15 @@ interface UndoCompletion {
   streakAtual: number;
 }
 
-export const concludeHabit = async (id: number | string, valor?: number): Promise<Completion> => {
-  const { data } = await api.post<Completion>(API_ENDPOINTS.HABITO.CONCLUDE(id), null, { params: { valor } });
+export const concludeHabit = async (habit: HabitResponse, valor?: number): Promise<Completion> => {
+  const { data } = await api.post<Completion>(API_ENDPOINTS.HABITO.CONCLUDE(habit.id), null, {
+    headers: headers(habit), params: { valor },
+  });
   return data;
 };
 
-export const unconcludeHabit = async (id: number | string): Promise<UndoCompletion> => {
-  const { data } = await api.post<UndoCompletion>(API_ENDPOINTS.HABITO.UNCONCLUDE(id));
+export const unconcludeHabit = async (habit: HabitResponse): Promise<UndoCompletion> => {
+  const { data } = await api.post<UndoCompletion>(API_ENDPOINTS.HABITO.UNCONCLUDE(habit.id), null, { headers: headers(habit) });
   return data;
 };
 

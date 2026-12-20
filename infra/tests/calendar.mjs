@@ -37,22 +37,23 @@ export async function checkCalendar(page, frontend, database, api, token) {
     nome, tipo: 'QUANTITATIVO', metaValor: 10, unidade: 'páginas',
   })
   const path = '/habitos/' + id
+  const revision = async () => (await api(path, token)).revisao
 
   // No MySQL descartável, deslocar apenas as datas para simular dois dias já encerrados.
   await database.execute("UPDATE mindfocus_test.habitos SET criado_em = '2024-12-31 23:59:59' WHERE id = UUID_TO_BIN(?)", [id])
   async function saveDay(day, value) {
-    const saved = await api(path + '/concluir?valor=' + value, token, {})
+    const saved = await api(path + '/concluir?valor=' + value, token, {}, 'POST', 200, await revision())
     await database.execute('UPDATE mindfocus_test.habitos_concluidos SET date = ? WHERE id = UUID_TO_BIN(?)',
       [day, saved.conclusaoId])
   }
   await saveDay('2024-12-31', 4)
-  await api(path, token, { nome, metaValor: 20, unidade: 'minutos' }, 'PUT')
+  await api(path, token, { nome, metaValor: 20, unidade: 'minutos' }, 'PUT', 200, await revision())
   await saveDay('2025-01-01', 20)
   const pending = await api(path, token)
   assert.equal(pending.status, 'PENDENTE')
   assert.equal(pending.progresso, 0)
   assert.equal(pending.valorHoje, undefined)
-  await api(path, token, { nome, tipo: 'SIM_NAO' }, 'PUT')
+  await api(path, token, { nome, tipo: 'SIM_NAO' }, 'PUT', 200, await revision())
   for (const route of [path + '/historico', path + '/historico-progresso', '/habitos/dashboard/historico']) {
     for (const query of ['de=2025-01-01&ate=2024-12-31', 'de=2025-02-29&ate=2025-03-01',
       'de=2025-01-01', 'de=2000-01-01&ate=2025-01-01']) {
@@ -94,6 +95,6 @@ export async function checkCalendar(page, frontend, database, api, token) {
   await page.getByTitle('2025-01-01: 50%').waitFor()
   await changePeriod(page, '/dashboard/historico')
   console.log('Intervalos inválidos e respostas fora de ordem nos dois históricos OK')
-  await api(path, token, undefined, 'DELETE', 204)
+  await api(path, token, undefined, 'DELETE', 204, await revision())
   console.log('Histórico preservado na API, MySQL e Chrome na virada do ano em', await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone))
 }

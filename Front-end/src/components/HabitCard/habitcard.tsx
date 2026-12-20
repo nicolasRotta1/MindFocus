@@ -29,7 +29,7 @@ export default function HabitCard({ habit, busy, onEdit, onDelete, onSave }: Pro
     event.preventDefault();
     if (busy) return;
     const value = Number(new FormData(event.currentTarget).get('valor'));
-    await onSave(() => concludeHabit(id, value));
+    await onSave(() => concludeHabit(habit, value));
     stopRecording();
   };
 
@@ -70,15 +70,15 @@ export default function HabitCard({ habit, busy, onEdit, onDelete, onSave }: Pro
         ) : quantitative ? (
           <div className="actions">
             <button className="btn" ref={recordButton} disabled={busy} onClick={() => setRecording(true)}>
-              {valorHoje == null ? <><Plus />Registrar progresso</> : 'Corrigir progresso'}
+              {!habit.registradoHoje ? <><Plus />Registrar progresso</> : 'Corrigir progresso'}
             </button>
-            {valorHoje != null && (
+            {habit.registradoHoje && (
               <button className="icon" aria-label="Desregistrar" title="Desregistrar" disabled={busy}
-                onClick={() => onSave(() => unconcludeHabit(id))}><RotateCcw /></button>
+                onClick={() => onSave(() => unconcludeHabit(habit))}><RotateCcw /></button>
             )}
           </div>
         ) : (
-          <button className="btn" disabled={busy} onClick={() => onSave(() => concluido ? unconcludeHabit(id) : concludeHabit(id))}>
+          <button className="btn" disabled={busy} onClick={() => onSave(() => concluido ? unconcludeHabit(habit) : concludeHabit(habit))}>
             {concluido ? <><RotateCcw />Desconcluir</> : <><Check />Concluir</>}
           </button>
         )}

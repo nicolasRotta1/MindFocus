@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { isAxiosError } from 'axios';
 import { X } from 'lucide-react';
 import './newhabitmodal.css';
 import { createHabit, updateHabit } from '../../Services/HabitsService';
@@ -9,11 +10,16 @@ interface Props {
   editing: HabitResponse | null;
   onClose: () => void;
   onSaved: () => void;
+  onConflict: (message: string) => void;
 }
 
-export default function NewHabitModal({ onClose, onSaved, editing }: Props) {
+export default function NewHabitModal({ onClose, onSaved, onConflict, editing }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [tipo, setTipo] = useState<HabitType>(editing?.tipo ?? 'SIM_NAO');
+  const [unit, setUnit] = useState(editing?.unidade ?? '');
+  const incompatible = editing?.registradoHoje && (
+    tipo !== editing.tipo || (tipo === 'QUANTITATIVO' && unit.trim() !== (editing.unidade ?? ''))
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -34,21 +40,30 @@ export default function NewHabitModal({ onClose, onSaved, editing }: Props) {
       frequencia: data.get('frequencia') as HabitFrequency,
       ...(tipo === 'QUANTITATIVO' && {
         metaValor: Number(data.get('metaValor')),
-        unidade: String(data.get('unidade')).trim(),
+        unidade: unit.trim(),
       }),
     };
     if (!payload.nome) {
       setError('Informe o nome do hábito.');
       return;
     }
+    if (tipo === 'QUANTITATIVO' && (!payload.metaValor || payload.metaValor <= 0 || !Number.isFinite(payload.metaValor))) {
+      setError('Informe uma meta maior que zero.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      if (editing) await updateHabit(editing.id, payload);
+      if (editing) await updateHabit(editing, payload, data.has('discardToday'));
       else await createHabit(payload);
       onSaved();
     } catch (err) {
-      setError(errorMessage(err, 'Erro ao salvar hábito.'));
+      const message = errorMessage(err, 'Erro ao salvar hábito.');
+      if (isAxiosError(err) && [404, 412].includes(err.response?.status ?? 0)) {
+        onConflict(message);
+        return;
+      }
+      setError(message);
       setSaving(false);
     }
   };
@@ -75,11 +90,11 @@ export default function NewHabitModal({ onClose, onSaved, editing }: Props) {
         </fieldset>
         <div className="habit-goal" hidden={tipo !== 'QUANTITATIVO'}>
           <label>Meta
-            <input id="habit-meta" name="metaValor" type="number" min="0.1" step="0.1" placeholder="10"
+            <input id="habit-meta" name="metaValor" type="number" min="0" step="any" placeholder="10"
               defaultValue={editing?.metaValor} required={tipo === 'QUANTITATIVO'} disabled={tipo !== 'QUANTITATIVO'} />
           </label>
           <label>Unidade
-            <input id="habit-unidade" name="unidade" maxLength={50} placeholder="páginas" defaultValue={editing?.unidade} />
+            <input id="habit-unidade" name="unidade" maxLength={50} placeholder="páginas" value={unit} onChange={event => setUnit(event.target.value)} />
           </label>
         </div>
         <label>Frequência
@@ -87,6 +102,14 @@ export default function NewHabitModal({ onClose, onSaved, editing }: Props) {
             {Object.entries(frequencies).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
+        {incompatible && (
+          <label className="discard-today" key={tipo + unit.trim()}>
+            <input type="checkbox" name="discardToday" required />
+            <span>Remover o registro de hoje{editing.valorHoje != null
+              ? ` (${editing.valorHoje}${editing.unidade ? ' ' + editing.unidade : ''})` : ''} para mudar
+              {tipo !== editing.tipo ? ' o tipo' : ' a unidade'}. Os dias anteriores serão mantidos.</span>
+          </label>
+        )}
         {error && <p role="alert">{error}</p>}
         <div className="actions">
           <button type="button" className="btn" onClick={onClose} disabled={saving}>Cancelar</button>

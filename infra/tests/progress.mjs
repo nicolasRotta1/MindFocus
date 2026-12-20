@@ -12,15 +12,22 @@ async function stored(database, id) {
 export async function checkDailyProgress(database, api, token) {
   const { id } = await api('/habitos', token, { nome: 'Água', tipo: 'QUANTITATIVO', metaValor: 10 })
   const path = '/habitos/' + id
-  const post = valor => api(path + '/concluir?valor=' + valor, token, {})
-  const undo = () => api(path + '/desconcluir', token, {})
+  const revision = async () => (await api(path, token)).revisao
+  const post = async valor => api(path + '/concluir?valor=' + valor, token, {}, 'POST', 200, await revision())
+  const original = await revision()
   for (const suffix of ['', '?valor=-1', '?valor=NaN', '?valor=Infinity']) {
-    await api(path + '/concluir' + suffix, token, {}, 'POST', 400)
+    await api(path + '/concluir' + suffix, token, {}, 'POST', 400, original)
   }
   assert.equal((await stored(database, id)).id, null)
-  const [first, repeated] = await Promise.all([post(4), post(4)])
+  const race = async (routes, tag) => {
+    const results = await Promise.all(routes.map(route => api(path + route, token, {}, 'POST', [200, 412], tag)))
+    assert.equal(results.filter(r => r.status === 412).length, 1)
+    return results.find(r => !r.status)
+  }
+  const first = await race(['/concluir?valor=4', '/concluir?valor=8'], original)
   assert.ok(first.conclusaoId)
-  assert.deepEqual(repeated, first)
+  assert.equal((await stored(database, id)).valor, first.valor)
+  assert.equal((await post(4)).conclusaoId, first.conclusaoId)
   const date = first.data
   const range = '?de=' + date + '&ate=' + date
 
@@ -61,7 +68,7 @@ export async function checkDailyProgress(database, api, token) {
   const completed = await post(10)
   assert.deepEqual(await post(10), completed)
   await check(10, 100, true)
-  await api(path, token, { nome: 'Beber água' }, 'PUT')
+  await api(path, token, { nome: 'Beber água' }, 'PUT', 200, await revision())
   await check(10, 100, true)
   await post(4)
   await check(4, 40, false)
@@ -69,7 +76,7 @@ export async function checkDailyProgress(database, api, token) {
   await check(9.99, 99, false)
   await post(0)
   await check(0, 0, false)
-  await Promise.all([undo(), undo()])
+  await race(['/desconcluir', '/desconcluir'], await revision())
   await check(undefined, 0, false)
   console.log('Registro diário: concorrência, correção, filtros, totais, sequência e desfazer repetido OK')
 }
@@ -120,6 +127,94 @@ export async function checkCorrection(page, database, api, token) {
   await card.getByRole('button', { name: 'Desregistrar' }).click()
   await card.getByRole('button', { name: 'Registrar Progresso' }).waitFor()
   assert.equal((await stored(database, id)).id, null)
-  await api(path, token, undefined, 'DELETE', 204)
+  await api(path, token, undefined, 'DELETE', 204, (await api(path, token)).revisao)
   console.log('Chrome: um POST por clique duplo, correção para 1/3, rollback no MySQL e recarga OK')
+}
+
+export async function checkChanges(page, api, token, habit) {
+  const path = '/habitos/' + habit.id
+  const read = () => api(path, token)
+  const discard = path + '?descartarRegistroHoje=true'
+  const edit = { nome: habit.nome, tipo: 'SIM_NAO' }
+  const hours = { nome: habit.nome, tipo: 'QUANTITATIVO', unidade: 'horas', metaValor: 3 }
+  const minutes = { ...hours, unidade: 'minutos', metaValor: 180 }
+  for (const change of [edit, hours, { nome: habit.nome, unidade: '' }]) {
+    await api(path, token, change, 'PUT', 409, habit.revisao)
+    assert.deepEqual(await read(), habit)
+  }
+  // O cartão mantém a revisão que originou o rascunho, mesmo se outro cliente salvar.
+  await page.reload()
+  const card = page.getByRole('article', { name: habit.nome })
+  const button = name => card.getByRole('button', { name, exact: true })
+  const save = page.getByRole('button', { name: 'Salvar alterações' })
+  const consent = page.getByRole('checkbox', { name: /Remover o registro de hoje/ })
+  await button('Corrigir progresso').click()
+  await card.getByRole('spinbutton').fill('6')
+  await card.getByTitle('Editar').click()
+  await page.getByRole('radio', { name: 'Sim ou não' }).check()
+  await save.click()
+  assert.ok(await consent.evaluate(input => !input.validity.valid))
+  assert.deepEqual(await read(), habit)
+  await consent.check()
+  await save.click()
+  await button('Concluir').waitFor()
+  assert.equal(await card.getByRole('spinbutton').count(), 0)
+  const simple = await read()
+  assert.equal(simple.registradoHoje, false)
+  assert.equal(simple.metaValor, undefined)
+  assert.equal(simple.unidade, undefined)
+  assert.equal(simple.concluido, false)
+  const range = '?de=' + habit.dataConsulta + '&ate=' + habit.dataConsulta
+  assert.deepEqual((await api(path + '/historico-progresso' + range, token)).historico,
+    [{ data: habit.dataConsulta, progresso: 0 }])
+
+  await api(path + '/concluir', token, {}, 'POST', 200, simple.revisao)
+  const done = await read()
+  await api(path, token, hours, 'PUT', 409, done.revisao)
+  await api(discard, token, hours, 'PUT', 412, simple.revisao)
+  assert.deepEqual(await read(), done)
+  const empty = await api(discard, token, hours, 'PUT', 200, done.revisao)
+  assert.equal(empty.registradoHoje, false)
+  assert.equal(empty.valorHoje, undefined)
+  assert.equal(empty.progresso, 0)
+  await page.reload()
+  await button('Registrar progresso').click()
+  await card.getByRole('spinbutton').fill('2')
+  await api(path, token, minutes, 'PUT', 200, empty.revisao)
+  const changed = await read()
+  await button('Confirmar').click()
+  await page.getByRole('alert').filter({ hasText: 'O hábito ou o dia mudou' }).waitFor()
+  await card.getByText('/ 180 minutos').waitFor()
+  assert.deepEqual(await read(), changed)
+  await api(path + '/desconcluir', token, {}, 'POST', 412, empty.revisao)
+  await api(path, token, undefined, 'DELETE', 412, empty.revisao)
+
+  // Uma confirmação de descarte não pode apagar uma correção feita depois que o modal abriu.
+  await api(path + '/concluir?valor=0', token, {}, 'POST', 200, changed.revisao)
+  const zero = await read()
+  await page.reload()
+  await card.getByTitle('Editar').click()
+  await page.fill('#habit-unidade', 'horas')
+  await consent.check()
+  await api(path + '/concluir?valor=15', token, {}, 'POST', 200, zero.revisao)
+  await save.click()
+  await card.getByText('15 minutos', { exact: true }).waitFor()
+  assert.equal((await read()).valorHoje, 15)
+  await card.getByTitle('Editar').click()
+  await page.fill('#habit-unidade', 'horas')
+  await page.fill('#habit-meta', '0.25')
+  await consent.check()
+  await save.click()
+  await card.getByText('/ 0.25 horas').waitFor()
+  await button('Registrar progresso').waitFor()
+  await card.getByTitle('Editar').click()
+  await page.fill('#habit-meta', '0.01')
+  assert.equal(await consent.count(), 0)
+  await save.click()
+  await card.getByText('/ 0.01 horas').waitFor()
+  const final = await read()
+  assert.equal(final.registradoHoje, false)
+  assert.equal(final.valorHoje, undefined)
+  await api(path, token, undefined, 'DELETE', 204, final.revisao)
+  console.log('Trocas de unidade e tipo, descarte explícito, metas decimais e conflitos de revisão OK')
 }

@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -77,6 +78,18 @@ public class Habito {
 
     private LocalDateTime atualizadoEm;
 
+    @Column(nullable = false)
+    private long versao;
+
+    public String revisao(LocalDate dia) {
+        return "\"" + id + ":" + dia + ":" + versao + "\"";
+    }
+
+    public void marcarAlteracao(LocalDateTime agora) {
+        atualizadoEm = agora;
+        versao++;
+    }
+
     // Progresso do hábito (0-100%)
     @Column(nullable = false)
     private Integer progresso = 0;
@@ -114,6 +127,10 @@ public class Habito {
     public void desfazer(LocalDate dia) {
         concluidoList.removeIf(item -> dia.equals(item.getDate()));
         recalcularProgresso(dia);
+    }
+
+    public boolean registroIncompativel(LocalDate dia) {
+        return registroEm(dia).filter(r -> r.getTipo() != tipo || !Objects.equals(r.getUnidade(), unidade)).isPresent();
     }
 
     // Mantém as colunas de resumo sincronizadas na mesma transação do registro.

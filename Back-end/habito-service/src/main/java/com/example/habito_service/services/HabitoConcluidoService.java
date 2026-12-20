@@ -3,7 +3,6 @@ package com.example.habito_service.services;
 import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,12 +44,10 @@ public class HabitoConcluidoService {
                                  boolean concluido, int streakAtual, String mensagem) {}
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RegistroDiario registrarHoje(UUID id, Double valor) {
-        Habito habito = habitos.buscarParaAtualizar(id);
-        LocalDateTime agora = LocalDateTime.now(clock);
-        LocalDate hoje = agora.toLocalDate();
+    public RegistroDiario registrarHoje(UUID id, Double valor, String revisao) {
+        Habito habito = habitos.buscarParaAtualizar(id, revisao);
+        LocalDate hoje = habito.getAtualizadoEm().toLocalDate();
         var registro = habito.registrar(hoje, valor);
-        habito.setAtualizadoEm(agora);
         repository.flush();
         return new RegistroDiario(registro.getId(), hoje, registro.getValor(), registro.percentual(),
                 registro.atingiuMeta(), habito.sequencia(hoje),
@@ -58,11 +55,9 @@ public class HabitoConcluidoService {
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void desfazerHoje(UUID id) {
-        Habito habito = habitos.buscarParaAtualizar(id);
-        LocalDateTime agora = LocalDateTime.now(clock);
-        habito.desfazer(agora.toLocalDate());
-        habito.setAtualizadoEm(agora);
+    public void desfazerHoje(UUID id, String revisao) {
+        Habito habito = habitos.buscarParaAtualizar(id, revisao);
+        habito.desfazer(habito.getAtualizadoEm().toLocalDate());
     }
 
     public boolean concluidoHoje(UUID id) {

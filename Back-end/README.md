@@ -62,6 +62,8 @@ As respostas de validação incluem mensagens por campo. Nos demais erros, `erro
   "progresso": 0,
   "streakAtual": 0,
   "status": "PENDENTE",
+  "registradoHoje": false,
+  "revisao": "\"4acdc4cf-31e7-45f6-bb28-79d146388a12:2026-12-13:0\"",
   "dataConsulta": "2026-12-13",
   "criadoEm": "2026-12-13T12:00:00",
   "atualizadoEm": "2026-12-13T12:00:00"
@@ -70,11 +72,21 @@ As respostas de validação incluem mensagens por campo. Nos demais erros, `erro
 
 `GET /api/habitos` lista os hábitos do usuário. Em `/api/habitos/{id}`, use GET para consultar, PUT para editar e DELETE para remover.
 
+### Revisão do hábito
+
+Cada item da lista inclui `revisao`. A criação, o GET individual e o PUT também retornam esse valor no cabeçalho `ETag`. Envie a revisão recebida, incluindo as aspas, em `If-Match` no PUT, DELETE e nos POSTs de `/concluir` e `/desconcluir`. Por exemplo, ao registrar pela primeira vez o hábito acima, envie `If-Match: "4acdc4cf-31e7-45f6-bb28-79d146388a12:2026-12-13:0"`.
+
+O servidor verifica o dono e compara a revisão após bloquear a linha. A revisão muda a cada gravação e na virada do dia do serviço. Uma requisição válida sem revisão recebe HTTP 428. Uma revisão antiga recebe HTTP 412. Recarregue o hábito após registrar ou desfazer. Em caso de conflito, confira o dia, a unidade e o progresso antes de enviar outra vez.
+
+### Edição
+
 O POST e o PUT recebem `nome` (obrigatório), `tipo`, `frequencia`, `metaValor` e `unidade`. O servidor ignora `progresso`, `concluido` e `status` enviados nessas duas operações. Um hábito novo começa pendente, com progresso zero. Na criação, o tipo padrão é `SIM_NAO` e a frequência padrão é `DIARIO`.
 
 Para renomear, basta enviar `{"nome":"Ler um livro"}` no PUT. Os campos omitidos são preservados. Se já houver 4 de 10 páginas registradas hoje, o cartão continuará mostrando 4 páginas e 40%.
 
-Hábitos quantitativos precisam de uma meta positiva. A unidade é opcional. Para removê-la, envie uma string vazia. Ao mudar a meta ou o tipo, o serviço recalcula o progresso de hoje a partir do registro existente. Mudar para `SIM_NAO` remove a meta e a unidade e considera o dia concluído se houver registro. A edição só altera a configuração do registro de hoje. As datas anteriores mantêm o tipo, a meta e a unidade que tinham ao fim de cada dia.
+Hábitos quantitativos precisam de uma meta positiva. A unidade é opcional. Para removê-la, envie uma string vazia. Ao mudar a meta na mesma unidade, o serviço preserva o valor e recalcula o percentual. A comparação da unidade ignora espaços nas extremidades.
+
+Se `registradoHoje` for verdadeiro, trocar o tipo ou a unidade exige confirmação, inclusive para valor zero. O PUT sem confirmação recebe HTTP 409 e preserva todos os dados. Após a confirmação, use `PUT /api/habitos/{id}?descartarRegistroHoje=true` com a mesma revisão. A edição remove apenas o registro incompatível de hoje e o hábito volta a ficar pendente. As datas anteriores preservam os valores e configurações. Sem registro de hoje, a troca é livre. Mudar para `SIM_NAO` remove a meta e a unidade.
 
 ```json
 { "nome": "Ler um livro", "tipo": "QUANTITATIVO", "frequencia": "DIARIO", "metaValor": 10, "unidade": "páginas" }
@@ -234,8 +246,8 @@ O denominador é o total atual de hábitos da conta, inclusive nos dias sem regi
 | 403    | Acesso negado                   |
 | 404    | Não encontrado                  |
 | 409    | Conflito de dados              |
-| 412    | Perfil alterado em outra sessão |
-| 428    | Revisão do perfil ausente       |
+| 412    | Revisão desatualizada           |
+| 428    | Revisão ausente                 |
 | 500    | Erro interno                    |
 
 ---

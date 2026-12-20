@@ -45,6 +45,10 @@ No cartão quantitativo, use **Registrar progresso** e informe o total de hoje. 
 
 A tela exibe o valor salvo e o percentual calculado pela [API](../Back-end/README.md#registro-diário). Se a gravação falhar, o dashboard mostra o erro e tenta recarregar os dados salvos.
 
+Ao editar o nome, a frequência ou a meta na mesma unidade, o valor registrado permanece. Metas positivas aceitam casas decimais. Se houver registro hoje, trocar o tipo ou a unidade exige marcar a opção **Remover o registro de hoje** antes de salvar. Cancele para manter o hábito como está. A troca preserva as datas anteriores.
+
+O cartão envia a [revisão do hábito](../Back-end/README.md#revisão-do-hábito) exibido. Se outra aba salvar primeiro ou o dia mudar, o painel avisa, fecha a edição desatualizada e busca os dados atuais. Confira o cartão antes de informar o valor novamente.
+
 ## Histórico
 
 Em **Ver Histórico**, consulte o valor e a meta de cada dia. A seleção inicial termina em `dataConsulta` e a tela exibe apenas dias a partir da criação do hábito. Em **Rotina**, consulte o percentual diário de hábitos concluídos. A rotina abre nos últimos 31 dias, com o período informado pela API.
