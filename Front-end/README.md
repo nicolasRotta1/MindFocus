@@ -75,7 +75,7 @@ Abra o sino no dashboard para consultar os avisos de criação, edição e exclu
 
 A API informa o instante de criação do aviso em UTC. O sino exibe a data e a hora no fuso do navegador. A data de referência dos hábitos continua sendo a do serviço de hábitos.
 
-A entrega é assíncrona. O dashboard consulta o contador ao abrir e após essas três operações. Abrir o sino atualiza a lista e a contagem. Concluir uma meta não gera aviso. Não há lembretes agendados ou envio por e-mail.
+A entrega é assíncrona. O dashboard consulta o contador ao abrir e após essas três operações. Abrir o sino atualiza a lista e a contagem. Se o serviço de notificações parar, os eventos já enfileirados aguardam sua volta. Se o RabbitMQ não receber um evento, a alteração do hábito pode ficar sem aviso. Concluir uma meta não gera aviso. Não há lembretes agendados ou envio por e-mail.
 
 ## Autenticação
 

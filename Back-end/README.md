@@ -22,7 +22,7 @@ Nas rotas privadas, envie `Authorization: Bearer <token>`. Cada login cria uma s
 
 A [V4 de hábitos](habito-service/src/main/resources/db/migration/V4__sessoes.sql) cria a tabela compartilhada `sessoes`. O serviço de hábitos grava os dois IDs e a expiração em segundos Unix. O serviço de notificações só consulta a tabela. As duas APIs exigem um JWT válido e uma sessão ativa da mesma conta. As APIs retornam HTTP 401 para sessões ausentes ou expiradas e para tokens anteriores à V4. O próximo login limpa as sessões vencidas.
 
-`POST /api/auth/logout` recebe o Bearer da sessão atual, remove essa sessão e responde com HTTP 200. Novas requisições com o mesmo token recebem 401 nas duas APIs, inclusive depois de reiniciar os serviços. Outros logins continuam ativos. A exclusão da conta remove todas as sessões por chave estrangeira com exclusão em cascata.
+`POST /api/auth/logout` recebe o Bearer da sessão atual, remove essa sessão e responde com HTTP 200. Novas requisições com o mesmo token recebem 401 nas duas APIs, inclusive depois de reiniciar os serviços. Se a solicitação falhar antes de chegar à API, o frontend apaga o token do navegador, mas a sessão continua ativa no servidor até expirar ou ser revogada. Outros logins continuam ativos. A exclusão da conta remove todas as sessões por chave estrangeira com exclusão em cascata.
 
 ## Perfil
 
@@ -310,7 +310,9 @@ Consultar ou marcar um aviso de outra conta retorna HTTP 403. Um ID inexistente 
 
 ## Integração com RabbitMQ
 
-Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/rabbitmq/HabitoProducer.java) publica um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. Concluir uma meta não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
+Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/rabbitmq/HabitoProducer.java) tenta publicar um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. Concluir uma meta não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
+
+Se a publicação lançar `AmqpException`, o produtor registra um aviso no log. A gravação do hábito já foi confirmada e não há fila local de reenvio. A fila de erros do consumidor só cobre mensagens que chegaram ao broker e foram entregues ao consumidor.
 
 O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habitoId`, `usuarioId`, `nome`, `evento` e `timestamp` local. O produtor deixou de enviar o e-mail da conta. O consumidor ignora o campo opcional `userEmail` de mensagens antigas. A gravação da notificação interna usa o UUID do evento como chave primária. Reentregas mantêm o estado de leitura. Mensagens antigas sem versão nem ID usam um UUID calculado a partir de usuário, hábito, ação, instante e nome. Dois eventos legados idênticos são indistinguíveis. A regra só vale para mensagens processadas pelo novo consumidor.
 

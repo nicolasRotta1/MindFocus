@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { chromium } from 'playwright'
+import { checkSessionStatus } from './sessions.mjs'
 import { withStack } from './stack.mjs'
 
 async function rehearse(page, frontend, width) {
@@ -66,6 +67,36 @@ async function rehearse(page, frontend, width) {
   await button('Salvar alterações').click()
   await card.getByText('Ler antes de dormir').waitFor()
   await card.getByText('40%', { exact: true }).waitFor()
+  await page.getByRole('link', { name: 'Rotina', exact: true }).click()
+  await page.getByText(/Progresso parcial/).waitFor()
+  assert.deepEqual(await page.locator('.history-stats strong').allTextContents(), ['0', '1', '0%'])
+  await fits()
+  await page.getByRole('link', { name: 'Hoje', exact: true }).click()
+
+  if (width === 1280) {
+    // Impedir que o POST chegue à API e esperar o limite real da requisição no navegador.
+    await card.getByRole('button', { name: 'Corrigir progresso' }).click()
+    const input = card.getByRole('spinbutton')
+    await input.fill('8')
+    let release
+    const hold = new Promise(resolve => { release = resolve })
+    await page.route('**/api/habitos/*/concluir?*', async route => {
+      await hold
+      await route.abort()
+    }, { times: 1 })
+    try {
+      await button('Confirmar').click()
+      assert.ok(await input.isDisabled())
+      await page.getByText(/O servidor demorou para responder/).waitFor({ timeout: 25000 })
+      await card.locator('input[name=valor]:enabled').waitFor()
+      assert.equal(await input.inputValue(), '8')
+      await card.getByText('4 páginas', { exact: true }).waitFor()
+      await button('Cancelar').click()
+    } finally {
+      release()
+    }
+    console.log('Tempo limite da gravação preservou o rascunho e o total salvo.')
+  }
   await record('Corrigir progresso', 10)
 
   await button('Filtros').click()
@@ -85,12 +116,14 @@ async function rehearse(page, frontend, width) {
   assert.match(reload.headers().server, /nginx/i)
   await result.waitFor()
   await fits()
-  await page.getByRole('link', { name: 'Rotina' }).click()
-  await page.locator('.history-day').first().waitFor()
-  assert.equal(await page.locator('.history-stats strong').last().textContent(), '100%')
+  await page.getByRole('link', { name: 'Rotina', exact: true }).click()
+  // Os dois históricos compartilham o calendário. Aguardar dados exclusivos da Rotina.
+  await page.getByRole('heading', { name: 'Minha rotina' }).waitFor()
+  await page.getByText('100% (1/1)', { exact: true }).waitFor()
+  assert.deepEqual(await page.locator('.history-stats strong').allTextContents(), ['1', '1', '100%'])
   assert.equal(await page.locator('.history-date-item').count(), 1)
   await fits()
-  await page.getByRole('link', { name: 'Hoje' }).click()
+  await page.getByRole('link', { name: 'Hoje', exact: true }).click()
   const bell = button('Notificações')
   await bell.getByText('2', { exact: true }).waitFor()
   await bell.click()
@@ -102,8 +135,15 @@ async function rehearse(page, frontend, width) {
   await button('Perfil').click()
   await page.getByText(email).waitFor()
   await fits()
+  const token = await page.evaluate(() => localStorage.getItem('authToken'))
+  assert.ok(token)
+  const offline = width === 390
+  if (offline) await page.route('**/api/auth/logout', route => route.abort('internetdisconnected'), { times: 1 })
   await button('Sair').click()
   await page.waitForURL('**/login')
+  assert.equal(await page.evaluate(() => localStorage.getItem('authToken')), null)
+  await checkSessionStatus(token, offline ? 200 : 401)
+  console.log(offline ? 'Saída sem conexão removeu apenas o token local.' : 'Saída confirmada nas duas APIs.')
   await page.goto(frontend + '/rotina')
   await page.waitForURL('**/login')
   console.log('Ensaio OK em', width, 'px. Teclado, 4/10, edição, 10/10, filtros, recarga no Nginx, rotina, leitura e saída.')

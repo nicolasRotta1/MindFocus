@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapa 7 concluída. Etapas 8A e 8B implementadas, com validação pendente para a 8C.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapa 8 concluída e validada localmente.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -17,9 +17,9 @@
 | 7B | Concluída | Autenticação, sessões e fusos horários |
 | 7C | Concluída | Histórico e metas diárias, semanais e mensais |
 | 7D | Concluída | Interface, desempenho e testes de regressão |
-| 8A | Implementada, validação na 8C | Recuperação de falhas, rascunhos, histórico e estatísticas |
-| 8B | Implementada, validação na 8C | Limpeza de código, configuração e arquivos do repositório |
-| 8C | Pendente | Documentação, regressão e validação final |
+| 8A | Concluída | Recuperação de falhas, rascunhos, histórico e estatísticas |
+| 8B | Concluída | Limpeza de código, configuração e arquivos do repositório |
+| 8C | Concluída | Documentação, regressão e validação final |
 
 ## Arquitetura e limites
 
@@ -199,7 +199,7 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 
 A 8A mantém os rascunhos em memória na tela atual. O painel permite revisar a edição para o novo dia quando a configuração do hábito continua igual. Os históricos recebem `dataConsulta` e `msAteProximoDia` da API. A Rotina usa `comProgresso` para contar dias em que o usuário marcou um hábito de sim ou não como concluído ou registrou um valor positivo em uma meta quantitativa. Uma leitura de 4/10 páginas conta como progresso e mantém a meta pendente.
 
-Foram preparados cenários Java e fluxos HTTP e Chrome para zero, progresso parcial, conclusão, falha de gravação, revisão desatualizada e virada do dia. A revisão do diff foi feita na 8A. A execução dos testes, a medição das consultas, o lint, o build, os contêineres e o GitHub Actions ficam para a 8C.
+Foram preparados cenários Java e fluxos HTTP e Chrome para zero, progresso parcial, conclusão, falha de gravação, revisão desatualizada e virada do dia. A revisão do diff foi feita na 8A. A execução dos testes, a medição das consultas, o lint, o build, os contêineres e o GitHub Actions foram concentrados na 8C.
 
 ### 8B. Limpeza e configuração
 
@@ -211,15 +211,31 @@ As APIs aceitam as origens locais configuradas por `MINDFOCUS_CORS_ORIGINS` e ex
 
 A [V6](Back-end/habito-service/src/main/resources/db/migration/V6__status_habito.sql) converte `ATRASADO` conforme a conclusão gravada antes de restringir a coluna aos dois status válidos. As migrações V1 a V5 permanecem intactas. Os arquivos da IDE saíram do índice do Git, os pacotes Java e imports do frontend foram padronizados e o lockfile passou a usar `baseline-browser-mapping` 2.11.46.
 
-Foram preparados cenários de CORS, Actuator, remoção da rota de teste, migração de status e leitura de eventos antigos. Na 8C, executar esses cenários, conferir o build no Linux e verificar se o aviso da dependência desapareceu após a instalação limpa. Nenhum teste, build ou contêiner foi executado na 8B.
+Foram preparados cenários de CORS, Actuator, remoção da rota de teste, migração de status e leitura de eventos antigos. A [validação da etapa 8](#validação-local-da-etapa-8) reúne os resultados desses cenários, do build no Linux e da instalação limpa. Nenhum teste, build ou contêiner foi executado na 8B.
 
 ### 8C. Documentação e validação final
 
-- [ ] Conferir o README principal e os guias dos componentes com o código final. Documentar os limites do logout sem conexão e da entrega de avisos quando o broker está indisponível. Revisar o roteiro de apresentação.
-- [ ] Completar os testes de regressão da etapa 8. Verificar falhas de rede, rascunhos, edição simultânea, mudança de dia nos dois fusos, totais parciais, desempenho e compatibilidade dos eventos.
-- [ ] Executar as [verificações locais](README.md#executar-as-verificações), registrar os resultados e corrigir as falhas. Fazer commit sem `[skip ci]`, conferir o push e acompanhar o GitHub Actions até a conclusão.
+- [x] Conferir o README principal e os guias dos componentes com o código final. Documentar os limites do logout sem conexão e da entrega de avisos quando o broker está indisponível. Revisar o roteiro de apresentação.
+- [x] Completar os testes de regressão da etapa 8. Verificar falhas de rede, rascunhos, edição simultânea, mudança de dia nos dois fusos, totais parciais, desempenho e compatibilidade dos eventos.
+- [x] Executar as [verificações locais](README.md#executar-as-verificações), registrar os resultados e corrigir as falhas.
+
+Na entrega, fazer commit sem `[skip ci]`, conferir o push e acompanhar o [GitHub Actions](https://github.com/nicolasRotta1/MindFocus/actions/workflows/ci.yml) até a conclusão.
 
 ## Verificação e entrega
+
+### Validação local da etapa 8
+
+Em 20/12/2026, a validação conjunta da 8A, 8B e 8C usou ambientes descartáveis e contas fictícias.
+
+- Com JDK 21, os dois serviços passaram nos 21 testes Java, incluindo 18 isolados e três com MySQL e RabbitMQ via Testcontainers. Não houve falhas nem testes ignorados.
+- A configuração do Compose de desenvolvimento, a instalação limpa, o lint e o build de produção passaram. O npm local com Node 26.15 avisou que bloqueou scripts de instalação do SWC e do esbuild. O aviso de `baseline-browser-mapping` desapareceu. O frontend também compilou no Linux do Docker.
+- O Flyway inicializou o MySQL vazio e preservou os históricos ao reiniciar os dois serviços. A V5 manteve os registros anteriores e a V6 converteu `ATRASADO` de acordo com a conclusão salva. A sessão revogada continuou inválida e a outra permaneceu ativa nas duas APIs.
+- Os fluxos integrados passaram nos perfis `docker` e `default`, com o navegador em São Paulo e UTC. Passaram as verificações de CORS, saúde das APIs, remoção da rota de teste e rejeição do status antigo. O Chrome preservou o rascunho após erro de gravação e exigiu revisão na virada do dia. As correções simultâneas respeitaram a revisão do registro. A suíte verificou a leitura de eventos antigos com e-mail e a ausência do campo nos novos.
+- Os dois históricos atualizaram o limite de data ao retomar a aba, mantendo o intervalo personalizado. A Rotina contou o progresso parcial sem aumentar a taxa de conclusão. Uma falha simulada no MySQL reverteu a gravação e preservou o valor digitado para nova tentativa.
+- Com o consumidor parado, três eventos aguardaram na fila e geraram três avisos após o reinício. No fim do perfil `default`, com o próprio RabbitMQ parado, a criação persistiu e a API de notificações não retornou aviso para o novo hábito.
+- O [ensaio no Chrome](infra/tests/demo.mjs) passou em 390 e 1.280 px após corrigir dois problemas do teste. O seletor de “Rotina” também encontrava “Ver rotina”, e o calendário da tela anterior podia satisfazer a espera antes de os dados novos chegarem. O ensaio agora aguarda o título e o total exclusivos da Rotina.
+- Com a gravação sem resposta por 15 segundos, o total salvo continuou em 4 e o rascunho de 8 ficou editável. Ao corrigir para 10, a taxa da Rotina passou de 0% para 100%. O logout confirmado invalidou a sessão nas duas APIs. Quando o pedido foi interrompido antes de chegar ao servidor, a saída removeu o token local e as duas APIs ainda aceitaram a sessão.
+- As [medições](infra/tests/metrics.mjs) permaneceram dentro dos limites da 7D. Com 1 e 50 hábitos, o painel usou 5 GETs e 14 SELECTs. A Rotina usou 2 GETs e 5 SELECTs. Consultar outro intervalo de 7 ou 30 dias com 50 hábitos exigiu 1 GET e 3 SELECTs.
 
 ### Validação local da etapa 7 em 20/12/2026
 
@@ -262,4 +278,4 @@ Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`. O dashboard ma
 - **Subetapas intermediárias** — implementar as mudanças, escrever os testes necessários, revisar o diff e registrar as verificações pendentes. Fazer commit com `[skip ci]` e conferir o push. Adiar a execução dos testes, o lint, o build e a criação de contêineres até o fim da etapa principal.
 - **Fechamento da etapa principal** — executar as [verificações locais](README.md#executar-as-verificações) sobre as mudanças acumuladas, incluindo lint, build, testes Java, Testcontainers, migrações, fluxos integrados nos dois perfis e ensaio da apresentação. Usar dados sintéticos e ambientes descartáveis. Corrigir falhas, atualizar o plano, fazer o commit final de código sem `[skip ci]`, conferir o push e verificar o GitHub Actions.
 
-As etapas 8A e 8B seguem o fluxo intermediário. A 8C reúne a validação da etapa 8.
+As etapas 8A e 8B seguiram o fluxo intermediário. A 8C reuniu a validação da etapa 8.

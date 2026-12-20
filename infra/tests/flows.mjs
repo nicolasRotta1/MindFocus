@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { checkSessionStatus } from './sessions.mjs'
-import { withStack } from './stack.mjs'
+import { compose, withStack } from './stack.mjs'
 import { checkNotifications, checkRecovery } from './recovery.mjs'
 import { checkDailyProgress, checkCorrection, checkChanges } from './progress.mjs'
 import { checkDashboard } from './dashboard.mjs'
@@ -599,4 +599,14 @@ await withStack(async (frontend, database) => {
     await browser.close()
   }
   await checkRecovery(database, originalEvent)
+
+  // Deixar o broker indisponível apenas no fim do segundo perfil, antes de remover a pilha.
+  if (process.argv.includes('--local')) {
+    compose('stop', 'rabbitmq')
+    const habit = await createHabit(token, 'Teste sem broker')
+    assert.equal((await api('/habitos/' + habit.id, token)).nome, habit.nome)
+    const notices = await api('/notifications', token)
+    assert.ok(notices.every(item => !item.mensagem.includes(habit.nome)))
+    console.log('Criação com RabbitMQ indisponível. Hábito preservado e sem aviso no sino.')
+  }
 })

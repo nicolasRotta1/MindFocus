@@ -58,9 +58,11 @@ A API usa o fuso `America/Sao_Paulo` por padrão. Hoje, Rotina e o histórico in
 
 1. Na página inicial, experimente o exemplo de leitura. Cadastre uma conta fictícia e faça login.
 2. Em **Hoje**, crie o hábito diário “Ler” com meta quantitativa de **10 páginas**.
-3. Registre **4 páginas**. Renomeie o hábito para “Ler antes de dormir” e confira que o progresso continua em **40%**.
-4. Corrija o total para **10**. Filtre os hábitos concluídos, abra o histórico pelo ícone de relógio e recarregue a página. Confira o registro de **10/10** e visite **Rotina**.
-5. Volte a **Hoje** e abra o sino. Marque um dos dois avisos como lido e confira o contador. Saia da conta e tente acessar [Rotina](http://localhost:5173/rotina) novamente. A aplicação deve pedir login.
+3. Registre **4 páginas**. Renomeie o hábito para “Ler antes de dormir” e confira que o cartão continua em **40%**.
+4. Abra **Rotina**. Em uma conta nova, você verá **1 dia com progresso**, **0 dias completos** e **0% de conclusão**. Volte a **Hoje**.
+5. Corrija o total para **10**. Filtre os hábitos concluídos, abra o histórico pelo ícone de relógio e recarregue a página. Confira o registro de **10/10** e visite **Rotina**. Agora a taxa é **100%**.
+6. Volte a **Hoje** e abra o sino. Os avisos de criação e edição chegam em segundo plano. Se necessário, reabra o sino para atualizar a lista. Marque um aviso como lido e confira o contador.
+7. Saia da conta e tente acessar [Rotina](http://localhost:5173/rotina) novamente. A aplicação deve pedir login.
 
 O [ensaio automatizado](infra/tests/demo.mjs) repete esse percurso no Chrome em telas de 390 e 1.280 px. Veja [como executá-lo](#fluxos-completos-e-medições-com-docker).
 
@@ -83,11 +85,11 @@ flowchart LR
 | [Serviço de notificações](Back-end/notification-service) | Consumo de eventos, lista de avisos e confirmação de leitura | [API de notificações](Back-end/README.md#notificações-internas) |
 | [Infraestrutura](infra) | Docker Compose, MySQL 8.0, RabbitMQ e ambientes de teste | [Configuração local](infra/README.md) |
 
-Cada login cria uma sessão no MySQL. As duas APIs verificam o JWT e a sessão. Ao sair, o servidor revoga o login atual nas duas APIs. Ao excluir a conta, encerra todas as sessões. Para evitar que uma aba sobrescreva alterações de outra, a API de hábitos exige a [revisão do hábito](Back-end/README.md#revisão-do-hábito) nas alterações.
+Cada login cria uma sessão no MySQL. As duas APIs verificam o JWT e a sessão. Quando **Sair** é confirmado pelo servidor, o login atual deixa de valer nas duas APIs. Se o pedido não chegar ao servidor, o navegador remove o token local e a sessão pode continuar válida até expirar. A exclusão da conta encerra todas as sessões. Para evitar que uma aba sobrescreva alterações de outra, a API de hábitos exige a [revisão do hábito](Back-end/README.md#revisão-do-hábito) nas alterações.
 
 ### Mensageria
 
-Após confirmar uma criação, edição ou exclusão, o serviço de hábitos publica um evento no RabbitMQ. Se o consumidor estiver parado, a fila mantém os eventos até ele voltar. O [guia de mensageria](Back-end/README.md#integração-com-rabbitmq) explica a entrega, as novas tentativas e a recuperação de mensagens.
+O serviço de hábitos salva a criação, edição ou exclusão antes de tentar publicar o evento no RabbitMQ. Se o serviço de notificações estiver parado, a fila guarda os eventos recebidos até ele voltar. Se o próprio RabbitMQ estiver indisponível na publicação, o hábito continua salvo, mas o aviso pode se perder. Não há reenvio automático pelo produtor. O [guia de mensageria](Back-end/README.md#integração-com-rabbitmq) explica a entrega, as novas tentativas e a recuperação de mensagens.
 
 <details>
 <summary>Filas de instalações anteriores</summary>
@@ -194,16 +196,16 @@ Use Docker Compose, Node.js e Chrome. Na pasta `infra`, execute `npm ci` uma vez
 
 | Comando | O que verifica |
 | --- | --- |
-| `npm run test:demo` | Roteiro de apresentação em telas de celular e desktop |
+| `npm run test:demo` | Roteiro em celular e desktop, progresso parcial, tempo limite de gravação e saída sem conexão |
 | `npm run test:migrations` | Banco vazio, migração da V4 até a V6 com registros e sessões após reinício |
-| `npm test` | Fluxos HTTP e Chrome com perfil Spring `docker`, recuperação do RabbitMQ e medições por rota |
-| `npm test -- --local` | Mesmos fluxos com perfil Spring `default` e navegador em UTC, ainda com infraestrutura descartável no Docker |
+| `npm test` | Fluxos HTTP e Chrome com perfil Spring `docker`, CORS, virada de dia, recuperação do consumidor e medições por rota |
+| `npm test -- --local` | Perfil Spring `default`, navegador em UTC e gravação com o RabbitMQ indisponível, em ambiente Docker descartável |
 
 As APIs de teste usam as portas `18080` e `18090`. Para alterá-las, defina `TEST_HABITO_PORT` e `TEST_NOTIFICATION_PORT`. Para usar Edge, defina `BROWSER_CHANNEL=msedge`.
 
 ### Desempenho do painel
 
-Na [validação da etapa 7](PLAN.md#validação-local-da-etapa-7-em-20122026), a quantidade de requisições e consultas permaneceu igual com 1 e 50 hábitos. A [suíte de desempenho](infra/tests/flows.mjs) verifica os [limites por rota](PLAN.md#7d-interface-desempenho-e-regressão) no build de produção. O volume de dados retornado pela lista cresce com a quantidade de hábitos.
+Na [validação da etapa 8](PLAN.md#validação-local-da-etapa-8), a quantidade de requisições e consultas permaneceu igual com 1 e 50 hábitos. A [suíte de desempenho](infra/tests/flows.mjs) verifica os [limites por rota](PLAN.md#7d-interface-desempenho-e-regressão) no build de produção. O volume de dados retornado pela lista cresce com a quantidade de hábitos.
 
 | Cenário | Requisições GET | Consultas SELECT |
 | --- | ---: | ---: |
