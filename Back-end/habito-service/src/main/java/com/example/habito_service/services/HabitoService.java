@@ -187,12 +187,10 @@ public class HabitoService {
     }
 
     private void notificar(Habito habito, String acao, LocalDateTime agora) {
-        Usuario usuario = habito.getUsuario();
-        eventos.publishEvent(new HabitoEvent(habito.getId(), habito.getNome(), usuario.getEmail(),
-                usuario.getId(), acao, agora));
+        eventos.publishEvent(new HabitoEvent(habito.getId(), habito.getNome(),
+                habito.getUsuario().getId(), acao, agora));
     }
 
-    // Exceção lançada quando hábito não é encontrado
     public static class HabitoNotFoundException extends RuntimeException {
         public HabitoNotFoundException(String message) {
             super(message);

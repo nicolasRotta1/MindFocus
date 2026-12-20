@@ -1,12 +1,12 @@
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import Access from '../pages/Access/Access';
-import Dashboard from '../pages/Dashboard/dashboard';
-import LandingPage from '../pages/LandingPage/landingPage';
-import Profile from '../pages/Profile/profile';
-import HabitHistory from '../pages/HabitHistory/habithistory';
-import { fetchCurrentUser, logout, type ProfileData } from '../Services/Auth';
-import { useToken } from '../Services/session';
+import Dashboard from '../pages/Dashboard/Dashboard';
+import LandingPage from '../pages/LandingPage/LandingPage';
+import Profile from '../pages/Profile/Profile';
+import HabitHistory from '../pages/HabitHistory/HabitHistory';
+import { fetchCurrentUser, logout, type ProfileData } from '../services/auth';
+import { useToken } from '../services/session';
 
 function ScrollToTop() {
   const { pathname } = useLocation();

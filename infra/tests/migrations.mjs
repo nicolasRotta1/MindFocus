@@ -40,6 +40,18 @@ async function checkPreviousRecords(db) {
     WHERE f.frequencia = 'DIARIO' AND f.inicio = '2024-02-01' AND h.frequencia_desde = '2024-02-27' ORDER BY h.nome`)
   assert.deepEqual(previous, [{ nome: 'MENSAL' }, { nome: 'SEMANAL' }])
   console.log('V5 preservou registros diários e moveu só o último total semanal e mensal para o fechamento.')
+
+  await db.query("UPDATE habitos SET status = 'ATRASADO', concluido = (nome = 'MENSAL') WHERE nome <> 'DIARIO'")
+  await apply('V6__status_habito')
+  const [states] = await db.query('SELECT nome, status FROM habitos ORDER BY nome')
+  assert.deepEqual(states, [
+    { nome: 'DIARIO', status: 'PENDENTE' },
+    { nome: 'MENSAL', status: 'CONCLUIDO' },
+    { nome: 'SEMANAL', status: 'PENDENTE' },
+  ])
+  const [[column]] = await db.query("SHOW COLUMNS FROM habitos LIKE 'status'")
+  assert.equal(column.Type, "enum('CONCLUIDO','PENDENTE')")
+  console.log('V6 converteu o status antigo conforme a conclusão de cada hábito.')
 }
 
 await withStack(async (_, db) => {
@@ -56,7 +68,7 @@ await withStack(async (_, db) => {
       const [rows] = await db.query('SELECT * FROM ?? ORDER BY installed_rank', [table])
       assert.ok(rows.every(row => Number(row.success) === 1), 'Falha em ' + table)
       const versions = rows.filter(row => row.type === 'SQL').map(row => row.version)
-      assert.deepEqual(versions, table === 'flyway_habito_history' ? ['1', '2', '3', '4', '5'] : ['1'], table)
+      assert.deepEqual(versions, table === 'flyway_habito_history' ? ['1', '2', '3', '4', '5', '6'] : ['1'], table)
       result[table] = rows
     }
     return result

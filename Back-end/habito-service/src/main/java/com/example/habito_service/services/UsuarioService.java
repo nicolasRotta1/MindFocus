@@ -1,6 +1,6 @@
 package com.example.habito_service.services;
 
-import com.example.habito_service.Exception.TokenNotFoundException;
+import com.example.habito_service.exception.TokenNotFoundException;
 import com.example.habito_service.dto.UsuarioAtualizacaoDTO;
 import com.example.habito_service.models.Usuario;
 import com.example.habito_service.security.TokenService.SessaoAutenticada;

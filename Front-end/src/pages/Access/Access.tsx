@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { login, register } from '../../Services/Auth';
+import { login, register } from '../../services/auth';
 import { errorMessage } from '../../config/api';
 import { Brand } from '../../components/Navigation/Navigation';
 import './access.css';

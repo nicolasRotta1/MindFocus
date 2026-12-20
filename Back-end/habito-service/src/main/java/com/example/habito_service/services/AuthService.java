@@ -1,7 +1,7 @@
 package com.example.habito_service.services;
 
-import com.example.habito_service.Exception.InvalidCredentialsException;
-import com.example.habito_service.Exception.UserAlreadyExistsException;
+import com.example.habito_service.exception.InvalidCredentialsException;
+import com.example.habito_service.exception.UserAlreadyExistsException;
 import com.example.habito_service.dto.LoginRequest;
 import com.example.habito_service.dto.RegisterRequest;
 import com.example.habito_service.models.Usuario;
@@ -31,9 +31,6 @@ public class AuthService {
         this.tokenService = tokenService;
     }
 
-    // ===============================
-    // Registro
-    // ===============================
     @Transactional
     public String register(RegisterRequest dto) {
         if (userExists(dto)) {
@@ -56,9 +53,6 @@ public class AuthService {
         return emailExists || telefoneExists;
     }
 
-    // ===============================
-    // Login
-    // ===============================
     public String login(LoginRequest loginRequest) {
         Optional<Usuario> usuarioOptional;
         String identificador = loginRequest.identificador().strip();
@@ -76,9 +70,6 @@ public class AuthService {
         return tokenService.generateToken(usuarioOptional.get());
     }
 
-    // ===============================
-    // Logout
-    // ===============================
     public String logout(SessaoAutenticada sessao) {
         tokenService.revogar(sessao);
         return "Logout realizado com sucesso!";

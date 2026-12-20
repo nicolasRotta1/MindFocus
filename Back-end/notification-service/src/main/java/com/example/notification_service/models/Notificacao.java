@@ -11,7 +11,7 @@ public class Notificacao {
 
     @Id
     @Column(columnDefinition = "BINARY(16)")
-    private UUID id = UUID.randomUUID();
+    private UUID id;
 
     @Column(nullable = false)
     private UUID usuarioId;
@@ -32,8 +32,7 @@ public class Notificacao {
     @Column(nullable = false, updatable = false)
     private Instant criadaEm;
 
-    // Construtores
-    public Notificacao() {}
+    protected Notificacao() {}
 
     public Notificacao(UUID eventoId, UUID usuarioId, String titulo, String mensagem, String tipo) {
         this.id = eventoId;
@@ -41,10 +40,8 @@ public class Notificacao {
         this.titulo = titulo;
         this.mensagem = mensagem;
         this.tipo = tipo;
-        this.lida = false;
     }
 
-    // Getters e Setters
     public UUID getId() {
         return id;
     }
@@ -53,32 +50,16 @@ public class Notificacao {
         return usuarioId;
     }
 
-    public void setUsuarioId(UUID usuarioId) {
-        this.usuarioId = usuarioId;
-    }
-
     public String getTitulo() {
         return titulo;
-    }
-
-    public void setTitulo(String titulo) {
-        this.titulo = titulo;
     }
 
     public String getMensagem() {
         return mensagem;
     }
 
-    public void setMensagem(String mensagem) {
-        this.mensagem = mensagem;
-    }
-
     public String getTipo() {
         return tipo;
-    }
-
-    public void setTipo(String tipo) {
-        this.tipo = tipo;
     }
 
     public Boolean getLida() {
@@ -91,21 +72,5 @@ public class Notificacao {
 
     public Instant getCriadaEm() {
         return criadaEm;
-    }
-
-    public void setCriadaEm(Instant criadaEm) {
-        this.criadaEm = criadaEm;
-    }
-
-    @Override
-    public String toString() {
-        return "Notificacao{" +
-                "id=" + id +
-                ", usuarioId=" + usuarioId +
-                ", titulo='" + titulo + '\'' +
-                ", tipo='" + tipo + '\'' +
-                ", lida=" + lida +
-                ", criadaEm=" + criadaEm +
-                '}';
     }
 }

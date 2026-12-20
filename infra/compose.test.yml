@@ -13,6 +13,8 @@ x-backend: &backend
     SPRING_JPA_SHOW_SQL: "false"
     JWT_SECRET: ${TEST_SECRET:?}
     JWT_ISSUER: mindfocus-test
+    # O Docker escolhe uma porta livre para o frontend de cada execução.
+    MINDFOCUS_CORS_ORIGINS: "http://127.0.0.1:[*]"
   depends_on:
     mysql:
       condition: service_healthy

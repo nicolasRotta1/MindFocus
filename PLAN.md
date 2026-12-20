@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapa 7 concluída. Etapa 8A implementada, com validação pendente para a 8C.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapa 7 concluída. Etapas 8A e 8B implementadas, com validação pendente para a 8C.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 | 7C | Concluída | Histórico e metas diárias, semanais e mensais |
 | 7D | Concluída | Interface, desempenho e testes de regressão |
 | 8A | Implementada, validação na 8C | Recuperação de falhas, rascunhos, histórico e estatísticas |
-| 8B | Pendente | Limpeza de código, configuração e arquivos do repositório |
+| 8B | Implementada, validação na 8C | Limpeza de código, configuração e arquivos do repositório |
 | 8C | Pendente | Documentação, regressão e validação final |
 
 ## Arquitetura e limites
@@ -72,13 +72,13 @@ Para uma mudança de esquema, adicionar o próximo SQL no serviço responsável.
 
 #### 3B.1. Preservar o dia ao editar
 
-- [x] Separar os campos editáveis do estado diário no [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) e na [API](Back-end/README.md#hábitos). Para renomear, basta enviar o nome no corpo do PUT com a revisão da 7A no cabeçalho. A criação usa os padrões da entidade. A edição preserva os campos omitidos e ignora tentativas de definir progresso, conclusão ou status.
+- [x] Separar os campos editáveis do estado diário no [formulário](Front-end/src/components/NewHabitModal/NewHabitModal.tsx) e na [API](Back-end/README.md#hábitos). Para renomear, basta enviar o nome no corpo do PUT com a revisão da 7A no cabeçalho. A criação usa os padrões da entidade. A edição preserva os campos omitidos e ignora tentativas de definir progresso, conclusão ou status.
 - [x] Salvar meta e unidade. A meta quantitativa deve ser positiva. Ao mudar a meta na mesma unidade, recalcular o dia com o registro existente. Para troca de tipo ou unidade, seguir a 7A. Ao trocar para `SIM_NAO`, remover meta e unidade. A 3B.3 preserva a configuração de cada data anterior.
 - [x] Verificar nos [testes integrados](infra/tests/flows.mjs) que renomear e recarregar mantém 4 de 10 (40%) e depois 10 de 10 (100%) no cartão, na API e no histórico. Confirmar no MySQL um único registro com o mesmo ID e valor antes e depois de cada edição.
 
 #### 3B.2. Unificar o registro diário
 
-- [x] Substituir os dois POSTs de [HabitsService.ts](Front-end/src/Services/HabitsService.ts) por um único [registro transacional](Back-end/README.md#registro-por-período) em `/concluir`. Remover a rota `/progresso` e bloquear o hábito durante a gravação, a edição e o desfazer.
+- [x] Substituir os dois POSTs de [habitsService.ts](Front-end/src/services/habitsService.ts) por um único [registro transacional](Back-end/README.md#registro-por-período) em `/concluir`. Remover a rota `/progresso` e bloquear o hábito durante a gravação, a edição e o desfazer.
 - [x] Usar a linha de `habitos_concluidos` por hábito e data como fonte do dia. Manter a chave única e sincronizar o resumo em `habitos` na mesma transação. O cartão mostra `valorHoje` e permite corrigir ou desfazer registros parciais e completos. O valor informado substitui o anterior. Zero mantém a linha e desfazer a remove.
 - [x] Aplicar a mesma regra em conclusão, filtros, sequência, histórico e totais. Apenas metas atingidas contam e recebem 100%. Em `SIM_NAO`, basta haver registro. O histórico de progresso inclui os valores parciais.
 
@@ -116,9 +116,9 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 | Rotina com 50 hábitos em 7 dias | 1 → 1 | 53 → 3 | 554 → 554 |
 | Rotina com 50 hábitos em 30 dias | 1 → 1 | 53 → 3 | 2.164 → 2.164 |
 
-- [x] Retornar valor, percentual, conclusão e sequência com a lista de hábitos. O [dashboard](Front-end/src/pages/Dashboard/dashboard.tsx) usa um único resumo para o [cabeçalho](Front-end/src/components/HeaderDashboard/headerdashboard.tsx) e a [sequência global](Front-end/src/components/ProgressSection/progresssection.tsx), independente dos filtros. As duas rotas de resumo compartilham a implementação. Os testes verificam que a página não pede estatísticas nem conclusão por cartão.
+- [x] Retornar valor, percentual, conclusão e sequência com a lista de hábitos. O [dashboard](Front-end/src/pages/Dashboard/Dashboard.tsx) usa um único resumo para o [cabeçalho](Front-end/src/components/DashboardHeader/DashboardHeader.tsx) e a [sequência global](Front-end/src/components/ProgressSection/ProgressSection.tsx), independente dos filtros. As duas rotas de resumo compartilham a implementação. Os testes verificam que a página não pede estatísticas nem conclusão por cartão.
 - [x] Usar [consultas por usuário e período](Back-end/habito-service/src/main/java/com/example/habito_service/repositories/HabitoConcluidoRepository.java) para os registros de hoje e os totais. O MySQL calcula a sequência por hábito e agrupa o histórico por data. O serviço preenche os dias vazios e reutiliza o UUID que o filtro de segurança já autenticou. O Hibernate detecta a versão do banco para habilitar funções de janela. O relacionamento com os registros fica sob demanda, preservando as cascatas e os bloqueios de escrita.
-- [x] Na 3B.3, separar a consulta da data de referência da busca por período no [histórico individual](Front-end/src/pages/HabitHistory/habithistory.tsx). Ignorar respostas antigas e sinalizar intervalos invertidos na interface.
+- [x] Na 3B.3, separar a consulta da data de referência da busca por período no [histórico individual](Front-end/src/pages/HabitHistory/HabitHistory.tsx). Ignorar respostas antigas e sinalizar intervalos invertidos na interface.
 - [x] Abrir a rotina com o período e os resultados na mesma [resposta do histórico](Back-end/README.md#histórico-do-dashboard). Exigir datas válidas e ordenadas, com até 3.660 dias inclusive por consulta, para limitar a geração de linhas diárias.
 - [x] [Simular respostas fora de ordem no Chrome](infra/tests/calendar.mjs) e conferir a última seleção na rotina e no histórico individual.
 
@@ -128,8 +128,8 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 
 - [x] Manter o [contrato de eventos](Back-end/README.md#integração-com-rabbitmq) e os [testes de reentrega](infra/tests/recovery.mjs). O consumidor usa o UUID do evento para evitar duplicatas, tenta processar até três vezes e encaminha falhas persistentes à fila de erros.
 - [x] Declarar a mesma fila de entrega durável nos dois serviços e manter a fila de erros no consumidor. Retirar a segunda publicação e as quatro filas sem consumidor. Em [volumes antigos](README.md#mensageria), os vínculos duráveis anteriores permanecem até serem retirados.
-- [x] [Publicar após o commit](Back-end/habito-service/src/main/java/com/example/habito_service/RabbitMQ/HabitoProducer.java). O [teste com RabbitMQ](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationIT.java) verifica que uma transação revertida não publica e que uma confirmada publica uma vez.
-- [x] Remover a opção de lembretes que não era salva. O [sino no dashboard](Front-end/src/components/HeaderDashboard/NotificationBell.tsx) mostra a contagem, a lista em texto simples e a ação de marcar como lida. A criação, a edição e a exclusão geram avisos. O registro diário não gera evento.
+- [x] [Publicar após o commit](Back-end/habito-service/src/main/java/com/example/habito_service/rabbitmq/HabitoProducer.java). O [teste com RabbitMQ](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationIT.java) verifica que uma transação revertida não publica e que uma confirmada publica uma vez.
+- [x] Remover a opção de lembretes que não era salva. O [sino no dashboard](Front-end/src/components/DashboardHeader/NotificationBell.tsx) mostra a contagem, a lista em texto simples e a ação de marcar como lida. A criação, a edição e a exclusão geram avisos. O registro diário não gera evento.
 - [x] No [teste integrado](infra/tests/recovery.mjs), parar o consumidor e criar, editar, concluir e excluir um hábito. Conferir os três eventos diretamente na fila de entrega, devolvê-los à fila e reiniciar o consumidor. Comparar os IDs das notificações e dos eventos, marcar a mesma notificação duas vezes e confirmar a contagem de não lidas.
 
 **Resultado** — com o serviço de notificações parado e o RabbitMQ ativo, a API de hábitos continuou operando. Após reiniciar o consumidor, os três IDs publicados corresponderam aos três avisos. A primeira leitura reduziu o contador de 3 para 2. A segunda e a reentrega preservaram a leitura. Outra conta recebeu HTTP 403 ao tentar consultar ou marcar o aviso.
@@ -139,7 +139,7 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 ## 6. Interface e apresentação
 
 - [x] Redesenhar a página inicial com uma [ilustração própria](Front-end/public/serra.webp) e uma meta de leitura interativa. Unificar [cadastro e login](Front-end/src/pages/Access/Access.tsx), navegação, formulários e estilos básicos. Manter o acesso às rotas antigas.
-- [x] Usar um [cartão](Front-end/src/components/HabitCard/habitcard.tsx) para os dois tipos de registro e um [filtro](Front-end/src/components/HabitoFilter/habitofilter.tsx) sobre a lista completa. Remover componentes duplicados, ativos do Vite, funções sem uso e as duas exceções do ESLint. Agrupar os [tipos de hábitos](Front-end/src/Services/habits.ts) com o cliente da API.
+- [x] Usar um [cartão](Front-end/src/components/HabitCard/HabitCard.tsx) para os dois tipos de registro e um [filtro](Front-end/src/components/HabitFilter/HabitFilter.tsx) sobre a lista completa. Remover componentes duplicados, ativos do Vite, funções sem uso e as duas exceções do ESLint. Agrupar os [tipos de hábitos](Front-end/src/services/habits.ts) com o cliente da API.
 - [x] Priorizar o registro diário em **Hoje**. Exibir o percentual de hoje, os últimos sete dias em ordem cronológica e as conclusões desde segunda-feira. Manter o resumo independente dos filtros. Retirar o percentual mensal que repetia o valor diário e o filtro de atraso que o serviço não calcula.
 - [x] Revisar perfil, notificações, rotina e histórico. Indicar carregamento, resultados vazios e falhas com nova tentativa. Usar um diálogo nativo com foco inicial no nome, seleção por setas e cancelamento com Esc.
 - [x] Consolidar as instruções de [execução](README.md#início-rápido), [APIs](Back-end/README.md#configuração-local), [frontend](Front-end/README.md) e [infraestrutura](infra/README.md). Conferir Java 17 nos projetos e os requisitos do Vite. Remover credenciais fixas e a configuração externa de mensageria. Gerar valores locais fora do Git. As credenciais antigas ainda constam no histórico do repositório e devem ser revogadas se estiverem ativas.
@@ -151,7 +151,7 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 
 ### 7A. Integridade do progresso e concorrência
 
-- [x] Preservar o registro diário ao mudar nome, frequência ou meta na mesma unidade. Aceitar metas decimais positivas. Ao mudar tipo ou unidade com registro hoje, exigir confirmação no [formulário](Front-end/src/components/NewHabitModal/newhabitmodal.tsx) e no PUT. Remover apenas o registro incompatível de hoje na mesma transação.
+- [x] Preservar o registro diário ao mudar nome, frequência ou meta na mesma unidade. Aceitar metas decimais positivas. Ao mudar tipo ou unidade com registro hoje, exigir confirmação no [formulário](Front-end/src/components/NewHabitModal/NewHabitModal.tsx) e no PUT. Remover apenas o registro incompatível de hoje na mesma transação.
 - [x] Exigir a [revisão do hábito](Back-end/README.md#revisão-do-hábito) na edição, na exclusão e nos dois POSTs de progresso. Validar a versão e o dia após bloquear a linha. Rejeitar revisões antigas sem sobrescrever os dados. Fechar o editor desatualizado e recarregar o painel.
 - [x] Aplicar a [V3](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) pelo Flyway. Iniciar a versão em zero e exigir `habito_id` em cada registro diário.
 - [x] Verificar [concorrência e trocas de configuração](infra/tests/progress.mjs), meia-noite em dois fusos, estabilidade do histórico, rollback, migrações, ensaio e fluxos integrados.
@@ -166,14 +166,14 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 ### 7C. Histórico e frequências
 
 - [x] Aplicar a regra escolhida para [cada frequência](Back-end/README.md#registro-por-período). Um único total editável por dia, semana ou mês. A semana reinicia na segunda-feira e o mês no dia 1. Corrigir substitui o total. Desfazer limpa só o período atual.
-- [x] Contar a meta aberta hoje e as encerradas na data de fechamento. Calcular a sequência em períodos consecutivos. Na rotina, considerar apenas os hábitos existentes com meta prevista na data. Distinguir dias sem meta de metas com 0% no [calendário](Front-end/src/pages/HabitHistory/habithistory.tsx) e no gráfico. Excluir dias sem meta da taxa de conclusão.
+- [x] Contar a meta aberta hoje e as encerradas na data de fechamento. Calcular a sequência em períodos consecutivos. Na rotina, considerar apenas os hábitos existentes com meta prevista na data. Distinguir dias sem meta de metas com 0% no [calendário](Front-end/src/pages/HabitHistory/HabitHistory.tsx) e no gráfico. Excluir dias sem meta da taxa de conclusão.
 - [x] Preservar as frequências anteriores na [V5](Back-end/habito-service/src/main/resources/db/migration/V5__frequencias.sql). Trocar a frequência inicia outra sequência e transfere o registro aberto compatível. Excluir um hábito também remove seu histórico.
 - [x] Identificar o período no cartão e explicar o reinício no formulário. Manter os nomes dos campos e das rotas existentes para o período atual.
 - [x] **Validado na 7D** — executar os [cenários Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) de virada do ano, fevereiro bissexto, correção e troca de frequência. Conferir a V5 em banco vazio e com registros anteriores, o reinício, o [total único no MySQL](infra/tests/progress.mjs), a [rotina](infra/tests/calendar.mjs) e o [ensaio](infra/tests/demo.mjs) em dois tamanhos de tela.
 
 ### 7D. Interface, desempenho e regressão
 
-- [x] Carregar os cartões e o resumo do [painel](Front-end/src/pages/Dashboard/dashboard.tsx) antes do [gráfico](Front-end/src/components/ProgressSection/progresssection.tsx). Em caso de erro, permitir repetir só a consulta dos últimos sete dias e ignorar respostas de carregamentos anteriores.
+- [x] Carregar os cartões e o resumo do [painel](Front-end/src/pages/Dashboard/Dashboard.tsx) antes do [gráfico](Front-end/src/components/ProgressSection/ProgressSection.tsx). Em caso de erro, permitir repetir só a consulta dos últimos sete dias e ignorar respostas de carregamentos anteriores.
 - [x] Agendar a atualização pela duração até a próxima meia-noite no fuso da API. Ao retomar a aba, atualizar se o dia mudou. Se a lista e o resumo estiverem em dias diferentes, repetir o par uma vez. Cobrir o gráfico lento, a falha, a recuperação e a virada com o [teste de navegador](infra/tests/dashboard.mjs).
 - [x] Carregar a conta associada ao hábito apenas quando necessário. Limitar cada rota a um GET por abertura no [teste de desempenho](infra/tests/flows.mjs). Conferir os limites de SELECTs por rota e comparar as contagens com 1 e 50 hábitos. Na troca de período, consultar apenas o histórico.
 
@@ -203,9 +203,15 @@ Foram preparados cenários Java e fluxos HTTP e Chrome para zero, progresso parc
 
 ### 8B. Limpeza e configuração
 
-- [ ] Revisar a rota de teste de notificações, as origens permitidas nas duas APIs e os endpoints expostos do Actuator. Preservar as verificações de saúde e o acesso local.
-- [ ] Revisar a configuração de autenticação sem uso, o status `ATRASADO`, o serviço de e-mail desativado e o e-mail enviado nos eventos. Manter a leitura dos eventos antigos e preservar as migrações existentes.
-- [ ] Retirar do versionamento configurações pessoais da IDE, revisar os arquivos ignorados e padronizar nomes e comentários sem quebrar imports no Linux. Revisar o aviso de `baseline-browser-mapping`.
+- [x] Revisar a rota de teste de notificações, as origens permitidas nas duas APIs e os endpoints expostos do Actuator. Preservar as verificações de saúde e o acesso local.
+- [x] Revisar a configuração de autenticação sem uso, o status `ATRASADO`, o serviço de e-mail desativado e o e-mail enviado nos eventos. Manter a leitura dos eventos antigos e preservar as migrações existentes.
+- [x] Retirar do versionamento configurações pessoais da IDE, revisar os arquivos ignorados e padronizar nomes e comentários sem quebrar imports no Linux. Revisar o aviso de `baseline-browser-mapping`.
+
+As APIs aceitam as origens locais configuradas por `MINDFOCUS_CORS_ORIGINS` e expõem somente a saúde resumida no Actuator. O Compose de testes aceita a porta temporária do frontend em `127.0.0.1`. Foram removidos o POST de teste, a rota redundante de saúde de notificações, o provedor de autenticação sem uso e o serviço de e-mail desativado. Os eventos novos omitem o e-mail. O consumidor mantém a leitura dos formatos anteriores.
+
+A [V6](Back-end/habito-service/src/main/resources/db/migration/V6__status_habito.sql) converte `ATRASADO` conforme a conclusão gravada antes de restringir a coluna aos dois status válidos. As migrações V1 a V5 permanecem intactas. Os arquivos da IDE saíram do índice do Git, os pacotes Java e imports do frontend foram padronizados e o lockfile passou a usar `baseline-browser-mapping` 2.11.46.
+
+Foram preparados cenários de CORS, Actuator, remoção da rota de teste, migração de status e leitura de eventos antigos. Na 8C, executar esses cenários, conferir o build no Linux e verificar se o aviso da dependência desapareceu após a instalação limpa. Nenhum teste, build ou contêiner foi executado na 8B.
 
 ### 8C. Documentação e validação final
 

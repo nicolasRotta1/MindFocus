@@ -40,7 +40,7 @@ class HabitoServiceApplicationIT {
     void publicaSomenteDepoisDoCommit(@Autowired TransactionTemplate transacao,
             @Autowired ApplicationEventPublisher eventos, @Autowired RabbitTemplate amqp,
             @Autowired Queue habitoEventsQueue, @Autowired ObjectMapper mapper) throws Exception {
-        var evento = new HabitoEvent(UUID.randomUUID(), "Ler", null, UUID.randomUUID(),
+        var evento = new HabitoEvent(UUID.randomUUID(), "Ler", UUID.randomUUID(),
                 "CRIADO", LocalDateTime.now());
         transacao.executeWithoutResult(status -> {
             eventos.publishEvent(evento);
@@ -51,8 +51,10 @@ class HabitoServiceApplicationIT {
         transacao.executeWithoutResult(status -> eventos.publishEvent(evento));
         var mensagem = amqp.receive(fila, 5000);
         assertThat(mensagem).isNotNull();
-        assertThat(mapper.readTree(mensagem.getBody()).get("eventoId").asText())
-                .isEqualTo(evento.getEventoId().toString());
+        var json = mapper.readTree(mensagem.getBody());
+        assertThat(json.get("eventoId").asText()).isEqualTo(evento.eventoId().toString());
+        assertThat(json.get("versao").asInt()).isEqualTo(1);
+        assertThat(json.has("userEmail")).isFalse();
         assertThat(amqp.receive(fila, 250)).isNull();
     }
 

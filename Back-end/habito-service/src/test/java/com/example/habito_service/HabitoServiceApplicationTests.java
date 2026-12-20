@@ -1,6 +1,6 @@
 package com.example.habito_service;
 
-import com.example.habito_service.Exception.GlobalExceptionHandler;
+import com.example.habito_service.exception.GlobalExceptionHandler;
 import org.springframework.context.ApplicationEventPublisher;
 import com.example.habito_service.dto.HabitoRequest;
 import com.example.habito_service.dto.ProgressHistoryDTO;

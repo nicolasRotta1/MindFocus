@@ -68,6 +68,47 @@ function createHabit(token, nome) {
   return api('/habitos', token, { nome, tipo: 'SIM_NAO', frequencia: 'DIARIO' })
 }
 
+async function checkApiConfiguration(frontend, token) {
+  const notifications = 'http://127.0.0.1:' + notificationPort + '/api/notifications'
+  for (const url of [profileUrl, notifications]) {
+    const { origin } = new URL(url)
+    const health = await fetch(origin + '/actuator/health')
+    assert.equal(health.status, 200)
+    assert.deepEqual(await health.json(), { status: 'UP' })
+    for (const endpoint of ['/actuator', '/actuator/info', '/actuator/metrics']) {
+      const response = await fetch(origin + endpoint, { headers: { Authorization: 'Bearer ' + token } })
+      assert.equal(response.status, 403, endpoint)
+      await response.body?.cancel()
+    }
+
+    const preflight = from => fetch(url, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: from,
+        'Access-Control-Request-Method': 'PUT',
+        'Access-Control-Request-Headers': url === profileUrl
+          ? 'authorization,content-type,if-match' : 'authorization,content-type',
+      },
+    })
+    const allowed = await preflight(frontend)
+    assert.ok(allowed.ok)
+    assert.equal(allowed.headers.get('access-control-allow-origin'), frontend)
+    assert.equal(allowed.headers.get('access-control-allow-credentials'), null)
+    await allowed.body?.cancel()
+    const denied = await preflight('http://127.0.0.1.example.test:5173')
+    assert.equal(denied.status, 403)
+    assert.equal(denied.headers.get('access-control-allow-origin'), null)
+    await denied.body?.cancel()
+  }
+  const removed = await fetch(notifications + '/test?titulo=Teste&mensagem=Teste', {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token },
+  })
+  assert.ok([404, 405].includes(removed.status))
+  await removed.body?.cancel()
+  await api('/habitos?status=ATRASADO', token, undefined, 'GET', 400)
+  console.log('Origens do frontend, saúde das APIs e remoção da rota de teste e do status antigo OK')
+}
+
 async function checkHttp() {
   const identifier = 'api@example.test'
   await api('/auth/register', null, { nome: 'Teste API', email: identifier, senha: password })
@@ -535,6 +576,7 @@ async function benchmark(page, frontend, database) {
 
 await withStack(async (frontend, database) => {
   const { token, originalEvent } = await checkHttp()
+  await checkApiConfiguration(frontend, token)
   await checkDailyProgress(database, api, token)
   const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' })
   try {

@@ -3,17 +3,14 @@ package com.example.habito_service.models;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.userdetails.UserDetails;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
 @Entity
 @Table(name = "usuarios")
-public class Usuario implements UserDetails {
+public class Usuario {
 
     @Id
     @GeneratedValue
@@ -37,8 +34,6 @@ public class Usuario implements UserDetails {
     @OneToMany(mappedBy = "usuario", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Habito> habitos = new ArrayList<>();
 
-    // Construtores
-
     public Usuario() {}
 
     public Usuario(String nome, String email, String telefone, String senha) {
@@ -47,9 +42,6 @@ public class Usuario implements UserDetails {
         this.telefone = telefone;
         this.senha = senha;
     }
-
-
-    // Getters e Setters
 
     public UUID getId() {
         return id;
@@ -97,53 +89,5 @@ public class Usuario implements UserDetails {
 
     public void setHabitos(List<Habito> habitos) {
         this.habitos = habitos;
-    }
-
-    // ===============================
-    // Métodos do UserDetails
-    // ===============================
-    @Override
-    public Collection<? extends GrantedAuthority> getAuthorities() {
-        return null; // Roles podem ser adicionadas depois
-    }
-
-    @Override
-    public String getUsername() {
-        return email != null ? email : telefone;
-    }
-
-    @Override
-    public String getPassword() {
-        return senha;
-    }
-
-    @Override
-    public boolean isAccountNonExpired() {
-        return true;
-    }
-
-    @Override
-    public boolean isAccountNonLocked() {
-        return true;
-    }
-
-    @Override
-    public boolean isCredentialsNonExpired() {
-        return true;
-    }
-
-    @Override
-    public boolean isEnabled() {
-        return true;
-    }
-
-    @Override
-    public String toString() {
-        return "Usuario{" +
-                "id=" + id +
-                ", nome='" + nome + '\'' +
-                ", email='" + email + '\'' +
-                ", telefone='" + telefone + '\'' +
-                '}';
     }
 }

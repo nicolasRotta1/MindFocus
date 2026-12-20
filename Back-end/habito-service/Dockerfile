@@ -38,7 +38,7 @@ COPY --from=build /app/target/*.jar app.jar
 # Expor porta
 EXPOSE 8080
 
-# Health check (requer Spring Boot Actuator ou endpoint /health)
+# Saúde da API pelo Actuator
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
   CMD wget -q -O /dev/null http://127.0.0.1:8080/actuator/health || exit 1
 

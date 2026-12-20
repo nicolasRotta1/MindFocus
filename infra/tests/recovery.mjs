@@ -51,6 +51,7 @@ export async function checkNotifications(api, token) {
   assert.equal(new Set(events.map(e => e.eventoId)).size, 3)
   for (const event of events) {
     assert.equal(event.versao, 1)
+    assert.equal(Object.hasOwn(event, 'userEmail'), false)
     assert.match(event.eventoId, /^[a-f0-9-]{36}$/)
     assert.equal(event.usuarioId, usuarioId)
     assert.equal(event.habitoId, id)
@@ -100,7 +101,7 @@ export async function checkRecovery(db, original) {
   const temporary = make('Falha transitoria')
   const permanent = make('Falha persistente')
   const invalid = { ...make('Versao desconhecida'), versao: 42 }
-  const legacy = make('Formato antigo')
+  const legacy = { ...make('Formato antigo'), evento: 'CONCLUIDO', userEmail: 'legado@example.test' }
   delete legacy.versao
   delete legacy.eventoId
 
@@ -110,9 +111,9 @@ export async function checkRecovery(db, original) {
       ['%' + event.nome + '%'])
     return row.n
   }
-  await publish(original)
+  await publish({ ...original, userEmail: 'anterior@example.test' })
   await publish(legacy)
-  await publish(legacy)
+  await publish({ ...legacy, userEmail: 'outro@example.test' })
   await waitFor('evento legado', () => count(legacy))
 
   // O contador de teste precisa sobreviver ao rollback da transação InnoDB.

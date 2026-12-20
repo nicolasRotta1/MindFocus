@@ -26,9 +26,6 @@ public class HabitoController {
         this.habitoService = habitoService;
     }
 
-    // ============================
-    // Listar todos os hábitos do usuário logado (com filtros opcionais)
-    // ============================
     @GetMapping
     public ResponseEntity<List<HabitoResponse>> listarHabitos(
             @RequestParam(required = false) String nome,
@@ -57,18 +54,12 @@ public class HabitoController {
     }
 
 
-    // ============================
-    // Criar hábito
-    // ============================
     @PostMapping
     public ResponseEntity<HabitoResponse> criarHabito(@Valid @RequestBody HabitoRequest dto) {
         HabitoResponse habitoCriado = habitoService.criarHabito(dto);
         return ResponseEntity.status(HttpStatus.CREATED).eTag(habitoCriado.revisao()).body(habitoCriado);
     }
 
-    // ============================
-    // Buscar hábito por ID
-    // ============================
     @GetMapping("/{id}")
     public ResponseEntity<HabitoResponse> buscarPorId(@PathVariable UUID id) {
         var habito = habitoService.consultarHabito(id);
@@ -76,9 +67,6 @@ public class HabitoController {
     }
 
 
-    // ============================
-    // Atualizar hábito
-    // ============================
     @PutMapping("/{id}")
     public ResponseEntity<HabitoResponse> atualizarHabito(
             @PathVariable UUID id,
@@ -90,9 +78,6 @@ public class HabitoController {
         return ResponseEntity.ok().eTag(habito.revisao()).body(habito);
     }
 
-    // ============================
-    // Deletar hábito
-    // ============================
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deletarHabito(@PathVariable UUID id,

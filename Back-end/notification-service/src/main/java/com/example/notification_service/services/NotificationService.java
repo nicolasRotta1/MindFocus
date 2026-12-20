@@ -24,9 +24,9 @@ public class NotificationService {
 
     @Transactional
     public void processarEvento(HabitoEvent event) {
-        if (event == null || event.getUsuarioId() == null || event.getHabitoId() == null
-                || event.getEvento() == null
-                || event.getNome() == null || event.getNome().isBlank() || event.getTimestamp() == null) {
+        if (event == null || event.usuarioId() == null || event.habitoId() == null
+                || event.evento() == null
+                || event.nome() == null || event.nome().isBlank() || event.timestamp() == null) {
             throw new IllegalArgumentException("Evento de hábito inválido");
         }
 
@@ -34,29 +34,29 @@ public class NotificationService {
         UUID id = identificador(event);
         if (notificacaoRepository.existsById(id)) return;
 
-        // A PK garante unicidade mesmo com consumidores concorrentes. Não fazer merge:
-        // uma reentrega não pode sobrescrever o estado de leitura da notificação.
-        entityManager.persist(new Notificacao(id, event.getUsuarioId(), texto.titulo(),
-                texto.mensagem(), event.getEvento()));
+        // A chave primária impede duplicatas entre consumidores. Usar persist evita
+        // que a reentrega sobrescreva o estado de leitura de uma notificação.
+        entityManager.persist(new Notificacao(id, event.usuarioId(), texto.titulo(),
+                texto.mensagem(), event.evento()));
     }
 
     private UUID identificador(HabitoEvent event) {
-        if (event.getVersao() == null && event.getEventoId() == null) {
-            String legado = String.join("|", "legado", event.getUsuarioId().toString(),
-                    event.getHabitoId().toString(), event.getEvento(), event.getTimestamp().toString(), event.getNome());
+        if (event.versao() == null && event.eventoId() == null) {
+            String legado = String.join("|", "legado", event.usuarioId().toString(),
+                    event.habitoId().toString(), event.evento(), event.timestamp().toString(), event.nome());
             return UUID.nameUUIDFromBytes(legado.getBytes(StandardCharsets.UTF_8));
         }
-        if (!Integer.valueOf(1).equals(event.getVersao()) || event.getEventoId() == null) {
+        if (!Integer.valueOf(1).equals(event.versao()) || event.eventoId() == null) {
             throw new IllegalArgumentException("Versão ou identificador do evento inválido");
         }
-        return event.getEventoId();
+        return event.eventoId();
     }
 
     private record Texto(String titulo, String mensagem) {}
 
     private Texto textoDoEvento(HabitoEvent event) {
-        String nome = "“" + event.getNome() + "”.";
-        return switch (event.getEvento()) {
+        String nome = "“" + event.nome() + "”.";
+        return switch (event.evento()) {
             case "CRIADO" -> new Texto("Hábito criado", "Você criou o hábito " + nome);
             case "ATUALIZADO" -> new Texto("Hábito atualizado", "Você atualizou o hábito " + nome);
             case "DELETADO" -> new Texto("Hábito removido", "Você removeu o hábito " + nome);

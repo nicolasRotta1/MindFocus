@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { clearToken, getToken } from '../Services/session';
+import { clearToken, getToken } from '../services/session';
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080';
 export const API_NOTIFICATION_BASE_URL = import.meta.env.VITE_NOTIFICATION_BASE_URL || 'http://localhost:8090';

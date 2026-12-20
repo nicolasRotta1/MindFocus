@@ -1,6 +1,6 @@
 package com.example.habito_service.security;
 
-import com.example.habito_service.Exception.ErrorResponse;
+import com.example.habito_service.exception.ErrorResponse;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

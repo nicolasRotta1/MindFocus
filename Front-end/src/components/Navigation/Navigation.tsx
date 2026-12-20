@@ -1,6 +1,6 @@
 import { CalendarDays, House, LogOut, UserRound } from 'lucide-react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
-import { logout } from '../../Services/Auth';
+import { logout } from '../../services/auth';
 import type { ReactNode } from 'react';
 import './navigation.css';
 

@@ -147,6 +147,7 @@ Atualize a interface e as duas APIs juntas. A linha de base 0 permite que cada s
 - A [V3](Back-end/habito-service/src/main/resources/db/migration/V3__revisao_habito.sql) adiciona a revisão do hábito e torna obrigatório o vínculo de cada registro com o hábito.
 - A [V4](Back-end/habito-service/src/main/resources/db/migration/V4__sessoes.sql) persiste sessões. Quem usava uma versão anterior precisa entrar novamente.
 - A [V5](Back-end/habito-service/src/main/resources/db/migration/V5__frequencias.sql) mantém o histórico de frequências. Em hábitos semanais e mensais, usa o último registro como total do período e preserva os anteriores como diários. Sem registros, a frequência atual vale desde a criação.
+- A [V6](Back-end/habito-service/src/main/resources/db/migration/V6__status_habito.sql) converte o antigo status `ATRASADO` em `CONCLUIDO` ou `PENDENTE` conforme o campo `concluido`. Os registros de progresso são preservados.
 
 Para mudar o esquema, crie o próximo SQL na pasta `src/main/resources/db/migration` do serviço responsável. Cada serviço tem numeração própria. Preserve os arquivos já aplicados para evitar divergências de checksum.
 
@@ -194,7 +195,7 @@ Use Docker Compose, Node.js e Chrome. Na pasta `infra`, execute `npm ci` uma vez
 | Comando | O que verifica |
 | --- | --- |
 | `npm run test:demo` | Roteiro de apresentação em telas de celular e desktop |
-| `npm run test:migrations` | Banco vazio, passagem da V4 para a V5 com registros e sessões após reinício |
+| `npm run test:migrations` | Banco vazio, migração da V4 até a V6 com registros e sessões após reinício |
 | `npm test` | Fluxos HTTP e Chrome com perfil Spring `docker`, recuperação do RabbitMQ e medições por rota |
 | `npm test -- --local` | Mesmos fluxos com perfil Spring `default` e navegador em UTC, ainda com infraestrutura descartável no Docker |
 

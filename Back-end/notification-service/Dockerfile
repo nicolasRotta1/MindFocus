@@ -39,9 +39,9 @@ COPY --from=build /app/target/*.jar app.jar
 # Expor porta
 EXPOSE 8090
 
-# Health check
+# Saúde da API pelo Actuator
 HEALTHCHECK --interval=30s --timeout=3s --start-period=40s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:8090/actuator/health || exit 1
+  CMD wget -q -O /dev/null http://127.0.0.1:8090/actuator/health || exit 1
 
 # Executar aplicação com profile docker
 ENTRYPOINT ["java", "-Dspring.profiles.active=docker", "-jar", "app.jar"]

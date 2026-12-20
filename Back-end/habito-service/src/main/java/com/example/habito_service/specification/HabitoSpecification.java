@@ -26,27 +26,22 @@ public class HabitoSpecification {
         return (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();
 
-            // Filtra somente hábitos do usuário logado
             if (usuarioId != null) {
                 predicates.add(cb.equal(root.get("usuario").get("id"), usuarioId));
             }
 
-            // Nome (LIKE)
             if (nome != null && !nome.isBlank()) {
                 predicates.add(cb.like(cb.lower(root.get("nome")), "%" + nome.toLowerCase() + "%"));
             }
 
-            // Tipo
             if (tipo != null) {
                 predicates.add(cb.equal(root.get("tipo"), tipo));
             }
 
-            // Frequência
             if (frequencia != null) {
                 predicates.add(cb.equal(root.get("frequencia"), frequencia));
             }
 
-            // CriadoEm range
             if (criadoEmInicio != null && criadoEmFim != null) {
                 predicates.add(cb.between(root.get("criadoEm"), criadoEmInicio, criadoEmFim));
             } else if (criadoEmInicio != null) {
@@ -55,7 +50,6 @@ public class HabitoSpecification {
                 predicates.add(cb.lessThanOrEqualTo(root.get("criadoEm"), criadoEmFim));
             }
 
-            // AtualizadoEm range
             if (atualizadoEmInicio != null && atualizadoEmFim != null) {
                 predicates.add(cb.between(root.get("atualizadoEm"), atualizadoEmInicio, atualizadoEmFim));
             } else if (atualizadoEmInicio != null) {

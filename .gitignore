@@ -1,3 +1,15 @@
 .env
 .env.*
 !.env.example
+
+# Configurações locais e arquivos gerados
+.idea/
+*.iml
+*.iws
+*.ipr
+/.vscode/
+/Back-end/.vscode/
+.DS_Store
+Thumbs.db
+*.log
+node_modules/

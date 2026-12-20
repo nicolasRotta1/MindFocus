@@ -136,7 +136,7 @@ Exemplo de resposta para 4 de 10 páginas.
 
 A lista e a consulta individual retornam o valor quantitativo em `valorHoje` quando registrado, inclusive zero. A sequência `streakAtual` conta períodos consecutivos concluídos na frequência vigente, a partir do atual. Uma meta atual pendente zera a sequência. Apenas quem atingiu a meta recebe 100%. Um registro de 1 em 3 mantém o valor 1 e aparece como 33%. Um valor abaixo da meta fica em até 99%.
 
-Os filtros `status` e `concluido`, as estatísticas, o histórico de conclusões e os totais do dashboard seguem a mesma regra. Consulte `GET /api/habitos/{habitoId}/historico-progresso?de=2026-12-01&ate=2026-12-15` para incluir registros parciais. Cada período encerrado aparece uma vez no fechamento. O aberto aparece na data de hoje, se ela estiver no intervalo. Com meta prevista, a resposta traz `previsto: true` e `frequencia`. Os demais dias recebem `previsto: false` e ficam fora da taxa. Dias sem registro têm progresso zero e omitem `valor`, `tipo`, `metaValor` e `unidade`. Um dia com registro traz o tipo salvo. Em hábitos quantitativos, a resposta inclui também a meta, o valor informado e a unidade, quando houver. O exemplo mostra dois itens de `historico` após mudar a configuração entre os dias.
+O filtro `status` aceita `PENDENTE` ou `CONCLUIDO`. Valores desconhecidos retornam HTTP 400. Os filtros `status` e `concluido`, as estatísticas, o histórico de conclusões e os totais do dashboard seguem a mesma regra. Consulte `GET /api/habitos/{habitoId}/historico-progresso?de=2026-12-01&ate=2026-12-15` para incluir registros parciais. Cada período encerrado aparece uma vez no fechamento. O aberto aparece na data de hoje, se ela estiver no intervalo. Com meta prevista, a resposta traz `previsto: true` e `frequencia`. Os demais dias recebem `previsto: false` e ficam fora da taxa. Dias sem registro têm progresso zero e omitem `valor`, `tipo`, `metaValor` e `unidade`. Um dia com registro traz o tipo salvo. Em hábitos quantitativos, a resposta inclui também a meta, o valor informado e a unidade, quando houver. O exemplo mostra dois itens de `historico` após mudar a configuração entre os dias.
 
 ```json
 [
@@ -288,7 +288,10 @@ Ao iniciar o Java diretamente, configure o ambiente de cada processo. O arquivo 
 | `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD` | Banco MySQL comum aos serviços. O padrão local aponta para `localhost:3306/mindfocus`. |
 | `SPRING_RABBITMQ_HOST`, `SPRING_RABBITMQ_PORT`, `SPRING_RABBITMQ_USERNAME`, `SPRING_RABBITMQ_PASSWORD` | Mesmo broker nas duas aplicações. O padrão local é `localhost:5672` no vhost `/`. O Compose publica AMQP em 5673 no host. |
 | `JWT_SECRET`, `JWT_ISSUER` | Defina uma chave aleatória comum aos dois serviços. O emissor padrão é `mindfocus-backend`. |
+| `MINDFOCUS_CORS_ORIGINS` | Origens do frontend separadas por vírgula. Por padrão, as duas APIs aceitam HTTP em `localhost` e `127.0.0.1` nas portas 5173 e 4173. |
 | `JWT_EXPIRATION_HOURS` | Validade do token emitido pelo serviço de hábitos, 24 horas por padrão. |
+
+As duas APIs expõem apenas `GET /actuator/health` pelo Actuator, sem autenticação e sem detalhes dos componentes. O navegador envia o token por `Authorization`. A API de hábitos aceita `If-Match` e expõe `ETag` nas respostas para permitir edições com controle de revisão.
 
 Use bancos e filas exclusivos para dados fictícios. Mantenha senhas e tokens fora dos arquivos versionados e das saídas de diagnóstico.
 
@@ -307,9 +310,9 @@ Consultar ou marcar um aviso de outra conta retorna HTTP 403. Um ID inexistente 
 
 ## Integração com RabbitMQ
 
-Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/RabbitMQ/HabitoProducer.java) publica um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. Concluir uma meta não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
+Após o commit da transação, o [produtor](habito-service/src/main/java/com/example/habito_service/rabbitmq/HabitoProducer.java) publica um evento `CRIADO`, `ATUALIZADO` ou `DELETADO` no exchange `mindfocus.event.exchange`. Os dois serviços declaram a mesma fila durável `habito.criado.listener.queue`, ligada pela chave `habito.criado` para as três ações. Se apenas o consumidor parar, os eventos ficam na fila para processamento quando ele voltar. Concluir uma meta não publica evento. O consumidor ainda aceita `CONCLUIDO` por compatibilidade.
 
-O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habitoId`, `usuarioId`, `nome`, `userEmail` opcional, `evento` e `timestamp` local. A gravação da notificação interna usa o UUID do evento como chave primária. Reentregas mantêm o estado de leitura. Mensagens antigas sem versão nem ID usam um UUID calculado a partir de usuário, hábito, ação, instante e nome. Dois eventos legados idênticos são indistinguíveis. A regra só vale para mensagens processadas pelo novo consumidor.
+O JSON de `HabitoEvent` inclui `versao` (1), `eventoId` (UUID por evento), `habitoId`, `usuarioId`, `nome`, `evento` e `timestamp` local. O produtor deixou de enviar o e-mail da conta. O consumidor ignora o campo opcional `userEmail` de mensagens antigas. A gravação da notificação interna usa o UUID do evento como chave primária. Reentregas mantêm o estado de leitura. Mensagens antigas sem versão nem ID usam um UUID calculado a partir de usuário, hábito, ação, instante e nome. Dois eventos legados idênticos são indistinguíveis. A regra só vale para mensagens processadas pelo novo consumidor.
 
 Após três tentativas de processamento, o listener envia a mensagem à fila durável `habito.criado.listener.queue.errors`. Ele exige confirmação de publicação e roteamento antes de liberar a entrega original. Para reprocessar, corrija a causa, confira a versão e republique na fila de entrega preservando o ID. Confirme a gravação antes de retirar a cópia da fila de erros. O [teste de recuperação](../infra/tests/recovery.mjs) usa apenas o broker descartável.
 

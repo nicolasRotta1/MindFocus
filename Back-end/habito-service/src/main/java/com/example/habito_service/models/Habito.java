@@ -54,7 +54,7 @@ public class Habito {
 
     @NotNull
     @Column(nullable = false)
-    private Boolean concluido = false; // valor padrão ao criar
+    private Boolean concluido = false;
 
     @Enumerated(EnumType.STRING)
     @NotNull
@@ -90,7 +90,6 @@ public class Habito {
     @JsonIgnore
     private java.util.List<HabitoConcluido> concluidoList = new java.util.ArrayList<>();
 
-    // Auditoria e timestamps
     @Column(nullable = false, updatable = false)
     private LocalDateTime criadoEm;
 
@@ -108,11 +107,9 @@ public class Habito {
         versao++;
     }
 
-    // Progresso do hábito (0-100%)
     @Column(nullable = false)
     private Integer progresso = 0;
 
-    // Meta para hábitos quantitativos (por exemplo: 30 minutos, 10 páginas)
     @Column(nullable = true)
     private Double metaValor;
 
@@ -226,7 +223,7 @@ public class Habito {
         frequenciaDesde = hoje;
     }
 
-    // Cada ciclo fechado entra na data de fechamento. Apenas o ciclo aberto aparece em hoje.
+    // Cada ciclo fechado entra na data de fechamento. Apenas o ciclo aberto aparece na data de hoje.
     public void paraCadaMeta(LocalDate inicio, LocalDate fim, LocalDate hoje,
                              BiConsumer<LocalDate, FrequenciaHabito> contar) {
         var calendario = new TreeMap<>(frequenciasAnteriores);

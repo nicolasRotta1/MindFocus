@@ -9,6 +9,7 @@ x-service-env: &service-env
   SPRING_RABBITMQ_USERNAME: ${RABBITMQ_DEFAULT_USER:-mindfocus}
   SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:?Execute node infra/init-env.mjs}
   JWT_SECRET: ${JWT_SECRET:?Execute node infra/init-env.mjs}
+  MINDFOCUS_CORS_ORIGINS: ${MINDFOCUS_CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
   JWT_ISSUER: ${JWT_ISSUER:-mindfocus-backend}
 
 services:

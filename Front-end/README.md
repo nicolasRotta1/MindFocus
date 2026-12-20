@@ -15,6 +15,8 @@ npm run dev
 
 Abra [localhost:5173](http://localhost:5173). A ilustração da serra e as [fontes Fraunces e DM Sans](public/font-licenses.txt) são servidas localmente.
 
+O Vite usa a porta 5173 em desenvolvimento e a 4173 em pré-visualização. Se a porta estiver ocupada, ele avisa e encerra. Para escolher outra, use, por exemplo, `npm run dev -- --port 5174` e inclua a origem na [configuração das APIs](../Back-end/README.md#configuração-local).
+
 ## Rotas e navegação
 
 | Rota | Tela |
