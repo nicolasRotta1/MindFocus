@@ -54,6 +54,7 @@ export interface DashboardUsuario {
   concluidosHoje: number;
   concluidosSemana: number;
   percentualHoje: number;
+  msAteProximoDia: number;
   streakAtual: number;
   dataConsulta: string;
 }

@@ -2,7 +2,7 @@
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapa 7C implementada. A próxima é a 7D, com a validação conjunta da etapa 7.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapa 7 concluída e validada localmente.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -14,14 +14,14 @@
 | 5 | Concluída | Uma fila de entrega, uma de erros e leitura de avisos pelo sino do dashboard |
 | 6 | Concluída | Interface revisada e roteiro de apresentação reproduzível |
 | 7A | Concluída | Progresso preservado nas edições e gravações concorrentes protegidas |
-| 7B | Implementada, validação na 7D | Autenticação, sessões e fusos horários |
-| 7C | Implementada, validação na 7D | Histórico e metas diárias, semanais e mensais |
-| 7D | Pendente | Interface, desempenho e testes de regressão |
+| 7B | Concluída | Autenticação, sessões e fusos horários |
+| 7C | Concluída | Histórico e metas diárias, semanais e mensais |
+| 7D | Concluída | Interface, desempenho e testes de regressão |
 
 ## Arquitetura e limites
 
 - O [frontend](Front-end/src) usa React e TypeScript. Agrupar tela, estado e acesso à API por funcionalidade conforme cada fluxo for revisado.
-- O [serviço de hábitos](Back-end/habito-service) controla identidade, perfil, hábitos, registros diários e estatísticas. Manter as regras de progresso no backend.
+- O [serviço de hábitos](Back-end/habito-service) controla identidade, perfil, hábitos, registros por período e estatísticas. Manter as regras de progresso no backend.
 - O [serviço de notificações](Back-end/notification-service) consome eventos do RabbitMQ e oferece lista, contagem e marcação de leitura. O UUID identifica o usuário.
 - Manter os dois serviços Spring Boot e o MySQL compartilhado. O [Compose](infra/docker-compose.yml) também inicia o RabbitMQ e o frontend. Evitar novos serviços ou componentes de infraestrutura sem uma necessidade da demonstração.
 
@@ -158,7 +158,7 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 - [x] Emitir um JWT por login com identificador de sessão, sem e-mail nem telefone. Calcular a validade com o [relógio do serviço](Back-end/habito-service/src/main/java/com/example/habito_service/security/TokenService.java) a partir do instante de emissão.
 - [x] Substituir as listas em memória por [sessões no MySQL](Back-end/habito-service/src/main/resources/db/migration/V4__sessoes.sql). Conferir a sessão nas duas APIs. Revogar o login atual ao sair e todos os logins ao excluir a conta. Preservar os avisos vinculados ao UUID antigo. A atualização exige novo login.
 - [x] Retornar o horário de criação de cada aviso em UTC e manter a conversão para o fuso do navegador no sino. Considerar UTC os horários antigos gravados pelo Compose. Horários antigos gravados por outra JVM sem indicação de fuso podem estar deslocados.
-- [ ] **Validar na 7D** — executar os [testes Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) com dois logins no mesmo segundo, expiração e limpeza em UTC e São Paulo. Conferir a [V4 e o reinício](infra/tests/migrations.mjs), o [logout nas duas APIs](infra/tests/sessions.mjs), a exclusão com duas sessões e o horário na virada do ano nos [fluxos dos dois perfis](infra/tests/flows.mjs). Medir novamente o custo do painel, pois o serviço de notificações agora consulta a sessão no banco.
+- [x] **Validado na 7D** — executar os [testes Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) com dois logins no mesmo segundo, expiração e limpeza em UTC e São Paulo. Conferir a [V4 e o reinício](infra/tests/migrations.mjs), o [logout nas duas APIs](infra/tests/sessions.mjs), a exclusão com duas sessões e o horário na virada do ano nos [fluxos dos dois perfis](infra/tests/flows.mjs). Medir novamente o custo do painel, pois o serviço de notificações agora consulta a sessão no banco.
 
 ### 7C. Histórico e frequências
 
@@ -166,14 +166,43 @@ Medições de 18/12/2026 no perfil `docker`, antes (3B.3) e depois (4). Um hábi
 - [x] Contar a meta aberta hoje e as encerradas na data de fechamento. Calcular a sequência em períodos consecutivos. Na rotina, considerar apenas os hábitos existentes com meta prevista na data. Distinguir dias sem meta de metas com 0% no [calendário](Front-end/src/pages/HabitHistory/habithistory.tsx) e no gráfico. Excluir dias sem meta da taxa de conclusão.
 - [x] Preservar as frequências anteriores na [V5](Back-end/habito-service/src/main/resources/db/migration/V5__frequencias.sql). Trocar a frequência inicia outra sequência e transfere o registro aberto compatível. Excluir um hábito também remove seu histórico.
 - [x] Identificar o período no cartão e explicar o reinício no formulário. Manter os nomes dos campos e das rotas existentes para o período atual.
-- [ ] **Validar na 7D** — executar os [cenários Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) de virada do ano, fevereiro bissexto, correção e troca de frequência. Conferir a V5 em banco vazio e com registros anteriores, o reinício, o [total único no MySQL](infra/tests/progress.mjs), a [rotina](infra/tests/calendar.mjs) e o [ensaio](infra/tests/demo.mjs) em dois tamanhos de tela.
+- [x] **Validado na 7D** — executar os [cenários Java](Back-end/habito-service/src/test/java/com/example/habito_service/HabitoServiceApplicationTests.java) de virada do ano, fevereiro bissexto, correção e troca de frequência. Conferir a V5 em banco vazio e com registros anteriores, o reinício, o [total único no MySQL](infra/tests/progress.mjs), a [rotina](infra/tests/calendar.mjs) e o [ensaio](infra/tests/demo.mjs) em dois tamanhos de tela.
 
 ### 7D. Interface, desempenho e regressão
 
-- [ ] Carregar o gráfico sem bloquear os cartões, revisar a atualização do dia ao retomar a aba e definir limites de chamadas e consultas nos testes.
-- [ ] Executar a validação conjunta da etapa 7 e registrar os resultados abaixo.
+- [x] Carregar os cartões e o resumo do [painel](Front-end/src/pages/Dashboard/dashboard.tsx) antes do [gráfico](Front-end/src/components/ProgressSection/progresssection.tsx). Em caso de erro, permitir repetir só a consulta dos últimos sete dias e ignorar respostas de carregamentos anteriores.
+- [x] Agendar a atualização pela duração até a próxima meia-noite no fuso da API. Ao retomar a aba, atualizar se o dia mudou. Se a lista e o resumo estiverem em dias diferentes, repetir o par uma vez. Cobrir o gráfico lento, a falha, a recuperação e a virada com o [teste de navegador](infra/tests/dashboard.mjs).
+- [x] Carregar a conta associada ao hábito apenas quando necessário. Limitar cada rota a um GET por abertura no [teste de desempenho](infra/tests/flows.mjs). Conferir os limites de SELECTs por rota e comparar as contagens com 1 e 50 hábitos. Na troca de período, consultar apenas o histórico.
+
+| Rota | Limite de SELECTs | Uso |
+| --- | ---: | --- |
+| `/api/usuarios/atual` | 2 | Painel e rotina |
+| `/api/habitos` | 4 | Painel |
+| `/api/habitos/dashboard/usuario` | 3 | Painel |
+| `/api/notifications/unread/count` | 2 | Painel |
+| `/api/habitos/dashboard/historico` | 3 | Painel, rotina e troca de período |
+
+- [x] Executar a validação conjunta da etapa 7 e registrar os resultados abaixo.
 
 ## Verificação e entrega
+
+### Validação local da etapa 7 em 20/12/2026
+
+- Os 21 testes Java passaram com JDK 21. Foram 18 isolados e três com MySQL e RabbitMQ via Testcontainers. A suíte cobriu concorrência, relógios em UTC e São Paulo, sessões independentes, semana na virada do ano e fevereiro bissexto.
+- O Flyway criou as tabelas a partir de um banco vazio. As duas APIs mantiveram a sessão ativa e recusaram a revogada após reiniciar. No segundo banco descartável, a V5 preservou registros anteriores e transferiu o último total de 27/02/2024 para 29/02 no hábito mensal e 03/03 no semanal.
+- O lint e o build de produção passaram com Node 26.15. O npm avisou sobre scripts de instalação bloqueados do SWC e do esbuild. O lint avisou sobre os dados antigos de `baseline-browser-mapping`. O ensaio no Nginx passou em 390 e 1.280 px.
+- Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`, incluindo a correção do total semanal e mensal, o descarte com confirmação, a reversão da transação após falha, o logout nas duas APIs, a exclusão com duas sessões e a recuperação da fila de notificações.
+- O Chrome permitiu editar enquanto o gráfico aguardava resposta. Após a falha simulada, repetir a consulta carregou só o gráfico. Retomar a aba no mesmo dia manteve a tela. Na virada simulada, houve uma única atualização da lista, do resumo e do gráfico.
+
+A primeira medição da 7D encontrou 16 SELECTs na abertura do painel. Carregar o usuário associado ao hábito sob demanda eliminou uma consulta na lista e outra no histórico. As medições finais no perfil `docker` ficaram dentro dos limites por rota.
+
+| Cenário | GETs | SELECTs |
+| --- | ---: | ---: |
+| Painel com 1 ou 50 hábitos | 5 | 14 |
+| Abertura da rotina com 1 ou 50 hábitos | 2 | 5 |
+| Rotina com 50 hábitos, troca para 7 ou 30 dias | 1 | 3 |
+
+### Verificações anteriores
 
 **Validação local da etapa 7A em 20/12/2026** — passaram os 14 testes Java, incluindo três com Testcontainers, o lint, o build, as migrações com reinício, o ensaio em 390 e 1.280 px e os fluxos HTTP e Chrome nos perfis `docker` e `default`. Com duas gravações concorrentes na mesma revisão, uma recebeu HTTP 200 e a outra HTTP 412. Uma autorização antiga de descarte não apagou o valor corrigido em outra sessão. A troca de 4/10 páginas para sim ou não e depois para 3 horas deixou o dia sem registro. Em um MySQL descartável com a V2 populada, a V3 iniciou a versão em zero e preservou os registros de 10/10 e 4/10 páginas e o resumo de 40%. O dashboard manteve 5 GETs e 14 SELECTs com 1 e 50 hábitos.
 
@@ -198,4 +227,4 @@ Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`. O dashboard ma
 - **Subetapas intermediárias** — implementar as mudanças, escrever os testes necessários, revisar o diff e registrar as verificações pendentes. Fazer commit com `[skip ci]` e conferir o push. Adiar a execução dos testes, o lint, o build e a criação de contêineres até o fim da etapa principal.
 - **Fechamento da etapa principal** — executar as [verificações locais](README.md#executar-as-verificações) sobre as mudanças acumuladas, incluindo lint, build, testes Java, Testcontainers, migrações, fluxos integrados nos dois perfis e ensaio da apresentação. Usar dados sintéticos e ambientes descartáveis. Corrigir falhas, atualizar o plano, fazer o commit final de código sem `[skip ci]`, conferir o push e verificar o GitHub Actions.
 
-Na etapa 7, a 7A já foi validada. A 7B e a 7C seguem o fluxo intermediário. A 7D encerra a etapa e inclui a validação conjunta.
+A 7A teve validação própria. A 7B e a 7C seguiram o fluxo intermediário. A 7D reúne a validação da etapa 7.

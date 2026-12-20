@@ -134,6 +134,7 @@ class HabitoServiceApplicationTests {
         var antes = Clock.fixed(meiaNoite.minusSeconds(1), ZoneId.of(fuso));
         var cadastro = new HabitoService(repo, registros, usuarios, produtor, antes);
         var progresso = new HabitoConcluidoService(cadastro, repo, registros, usuarios, antes);
+        assertThat(progresso.resumo().msAteProximoDia()).isEqualTo(1000);
         var criado = cadastro.criarHabito(new HabitoRequest("Ler", TipoHabito.QUANTITATIVO, null, 10.0, "páginas"));
         var id = criado.id();
         assertThat(criado.criadoEm().toLocalDate()).isEqualTo(ontem);
@@ -325,7 +326,7 @@ class HabitoServiceApplicationTests {
             assertThat(item.streakAtual()).isEqualTo(41);
         });
         assertThat(diario.resumo()).isEqualTo(new HabitoConcluidoService.Resumo(
-                usuario.getId(), 2, 1, 4, 50, 41, hoje));
+                usuario.getId(), 2, 1, 4, 50, 41, hoje, 43_200_000L));
         assertThat(diario.historicoDashboard(hoje.minusDays(43), hoje.minusDays(42)).historico()).containsExactly(
                 new HabitoConcluidoService.ResumoDia(hoje.minusDays(43), 0, 0, 0),
                 new HabitoConcluidoService.ResumoDia(hoje.minusDays(42), 1, 1, 100));

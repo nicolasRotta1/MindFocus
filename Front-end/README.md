@@ -41,6 +41,10 @@ VITE_NOTIFICATION_BASE_URL=http://localhost:8090
 
 **Hoje** mostra as metas ativas de todos os hábitos. **Filtros** combina tipo, frequência e status sobre a lista carregada e mantém o resumo global. O gráfico mostra os últimos sete dias até a data da API. A contagem semanal inclui as metas encerradas desde segunda-feira e as metas atuais atingidas. A maior sequência conta períodos consecutivos, na frequência de cada hábito.
 
+O painel libera os cartões assim que recebe a lista e o resumo. Se o gráfico falhar, **Tentar novamente** busca apenas os sete dias do gráfico.
+
+O resumo informa o tempo até a virada no fuso do serviço. O painel atualiza os cartões, os totais e o gráfico à meia-noite ou ao retomar a aba depois desse horário. Voltar à aba no mesmo dia mantém os dados e o formulário. Na virada, a edição de um hábito existente é fechada porque a revisão expirou. O formulário de criação permanece aberto.
+
 Em **Registrar progresso**, informe o total do dia, da semana ou do mês. Por exemplo, se você já registrou 4 páginas nesta semana e leu mais 3, use **Corrigir progresso** e informe 7. **Desregistrar** remove o total do período em aberto. Para hábitos de sim ou não, use **Concluir** e **Desconcluir** uma vez por período.
 
 O registro diário reinicia à meia-noite, o semanal na segunda-feira e o mensal no dia 1, no fuso da API. O cartão indica até quando vale a meta semanal ou mensal.

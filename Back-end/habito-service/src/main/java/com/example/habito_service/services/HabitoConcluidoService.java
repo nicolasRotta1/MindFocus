@@ -2,7 +2,9 @@ package com.example.habito_service.services;
 
 import java.time.Clock;
 import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
@@ -127,13 +129,15 @@ public class HabitoConcluidoService {
     }
 
     public record Resumo(UUID usuarioId, int totalHabitos, long concluidosHoje, long concluidosSemana,
-                         int percentualHoje, int streakAtual, LocalDate dataConsulta) {}
+                         int percentualHoje, int streakAtual, LocalDate dataConsulta, long msAteProximoDia) {}
 
     @Transactional(readOnly = true)
     public Resumo resumo() {
         UUID usuarioId = usuarios.idUsuarioLogado();
         int total = repository.countByUsuarioId(usuarioId);
-        LocalDate hoje = LocalDate.now(clock);
+        var agora = ZonedDateTime.now(clock);
+        var hoje = agora.toLocalDate();
+        var amanha = hoje.plusDays(1).atStartOfDay(agora.getZone());
         long dia = 0;
         long semana = 0;
         int sequencia = 0;
@@ -143,7 +147,8 @@ public class HabitoConcluidoService {
             semana += habito.getSemana();
             sequencia = Math.max(sequencia, habito.getSequencia());
         }
-        return new Resumo(usuarioId, total, dia, semana, percentual(dia, total), sequencia, hoje);
+        return new Resumo(usuarioId, total, dia, semana, percentual(dia, total), sequencia, hoje,
+                Duration.between(agora, amanha).toMillis());
     }
 
     public record ResumoDia(LocalDate data, int concluidos, int totalHabitos, int percentual) {}

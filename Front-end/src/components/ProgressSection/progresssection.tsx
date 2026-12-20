@@ -1,24 +1,37 @@
+import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { calendarDate, fullDate } from '../../calendar';
+import { addDays, calendarDate, fullDate } from '../../calendar';
 import type { DashboardUsuario } from '../../Services/habits';
-import type { ProgressHistoryItem } from '../../Services/HabitsService';
+import { getDashboardHistory, type ProgressHistoryItem } from '../../Services/HabitsService';
 import './progresssection.css';
 
 interface Props {
   summary: DashboardUsuario;
-  days?: ProgressHistoryItem[];
-  retry: () => void;
 }
 
 const weekday = new Intl.DateTimeFormat('pt-BR', { weekday: 'short', timeZone: 'UTC' });
 
-export default function ProgressSection({ summary, days, retry }: Props) {
+export default function ProgressSection({ summary }: Props) {
+  const [days, setDays] = useState<ProgressHistoryItem[] | null>();
+  const [attempt, setAttempt] = useState(0);
+  const ate = summary.dataConsulta;
+
+  useEffect(() => {
+    let active = true;
+    getDashboardHistory({ de: addDays(ate, -6), ate }).then(history => {
+      if (active) setDays(history.days);
+    }).catch(() => {
+      if (active) setDays(null);
+    });
+    return () => { active = false; };
+  }, [ate, attempt]);
+
   return (
     <aside className="surface week">
       <h2>Últimos 7 dias</h2>
       <p>Metas atingidas por dia. Hoje inclui a semana e o mês em andamento.</p>
-      {days ? (
+      {days === undefined ? <p role="status">Carregando gráfico…</p> : days ? (
         <div className="bars">
           {days.map(({ data, progresso, previsto }) => {
             const date = calendarDate(data);
@@ -35,7 +48,7 @@ export default function ProgressSection({ summary, days, retry }: Props) {
       ) : (
         <>
           <p role="alert">Não foi possível carregar o gráfico.</p>
-          <button onClick={retry}>Tentar novamente</button>
+          <button onClick={() => { setDays(undefined); setAttempt(n => n + 1); }}>Tentar novamente</button>
         </>
       )}
       <div className="row">Maior sequência atual <strong>{summary.streakAtual} {summary.streakAtual === 1 ? 'período' : 'períodos'}</strong></div>

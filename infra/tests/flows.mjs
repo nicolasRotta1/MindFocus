@@ -6,6 +6,7 @@ import { checkSessionStatus } from './sessions.mjs'
 import { withStack } from './stack.mjs'
 import { checkNotifications, checkRecovery } from './recovery.mjs'
 import { checkDailyProgress, checkCorrection, checkChanges } from './progress.mjs'
+import { checkDashboard } from './dashboard.mjs'
 import { checkCalendar } from './calendar.mjs'
 import { measure } from './metrics.mjs'
 
@@ -462,15 +463,33 @@ async function checkDeletion(page, frontend, database, firstToken) {
   console.log('Celular: telefone, edição, isolamento, erro e exclusão OK. Uma notificação permaneceu.')
 }
 
+const routineLimits = {
+  '/api/usuarios/atual': 2,
+  '/api/habitos/dashboard/historico': 3,
+}
+const dashboardLimits = {
+  ...routineLimits,
+  '/api/habitos': 4,
+  '/api/habitos/dashboard/usuario': 3,
+  '/api/notifications/unread/count': 2,
+}
+
+function checkLimits(rows, limits) {
+  assert.deepEqual(Object.keys(rows).sort(), Object.keys(limits).sort())
+  for (const [path, limit] of Object.entries(limits)) {
+    assert.equal(rows[path].chamadas, 1, 'GET repetido em ' + path)
+    assert.ok(rows[path].selects <= limit, path + ' excedeu ' + limit + ' SELECTs')
+  }
+}
+
 async function dashboard(page, frontend, database, count) {
   const rows = await measure(page, database, 'Dashboard com ' + count, async () => {
     await page.goto(frontend + '/dashboard')
     await page.getByTitle('Ver Histórico').last().waitFor()
     assert.equal(await page.getByTitle('Ver Histórico').count(), count)
+    await page.locator('.bars [role=img]').last().waitFor()
   })
-  assert.equal(rows['/api/usuarios/atual'].chamadas, 1)
-  assert.equal(rows['/api/habitos'].chamadas, 1)
-  assert.ok(!rows['/api/habitos/{id}/stats'] && !rows['/api/habitos/{id}/concluido-hoje'])
+  checkLimits(rows, dashboardLimits)
   return cost(rows)
 }
 
@@ -484,8 +503,7 @@ async function routine(page, frontend, database, count) {
     await page.locator('#endDate').waitFor()
     assert.equal(await page.locator('.history-day').count(), 31)
   })
-  assert.equal(rows['/api/habitos/dashboard/historico'].chamadas, 1)
-  assert.ok(!rows['/api/habitos/dashboard/usuario'])
+  checkLimits(rows, routineLimits)
   return cost(rows)
 }
 
@@ -529,6 +547,7 @@ await withStack(async (frontend, database) => {
       if (!response.ok()) console.log(response.status(), new URL(response.url()).pathname)
     })
     await checkBrowser(page, frontend, database)
+    await checkDashboard(context, frontend)
     await checkHabitEdit(page, frontend, database)
     await checkCalendar(page, frontend, database, api, await login(email))
     if (!process.argv.includes('--local')) await benchmark(page, frontend, database)

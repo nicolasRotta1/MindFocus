@@ -218,6 +218,8 @@ Authorization: Bearer <token>
 
 O painel Hoje e o gráfico usam o resumo de todos os hábitos do usuário, independentemente dos filtros. O campo `streakAtual` representa a maior sequência atual em número de períodos. `concluidosHoje` e `percentualHoje` consideram as metas abertas. `concluidosSemana` conta as conclusões com data de referência desde segunda-feira, incluindo as metas abertas já atingidas. `concluidasEsteMes` nas estatísticas segue a mesma regra desde o dia 1. As rotas `/dashboard/usuario` e `/dashboard/overview` retornam o mesmo resumo.
 
+`msAteProximoDia` informa quantos milissegundos faltam para a próxima meia-noite no fuso do serviço. A API usa o mesmo instante para calcular esse intervalo e `dataConsulta`. Assim, o painel pode agendar a atualização mesmo se o navegador estiver em outro fuso.
+
 ```
 GET /api/habitos/dashboard/overview
 Authorization: Bearer <token>
@@ -233,7 +235,8 @@ Authorization: Bearer <token>
   "concluidosSemana": 3,
   "percentualHoje": 5,
   "streakAtual": 1,
-  "dataConsulta": "2025-01-20"
+  "dataConsulta": "2025-01-20",
+  "msAteProximoDia": 43200000
 }
 ```
 

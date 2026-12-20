@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Sprout } from 'lucide-react';
-import { addDays } from '../../calendar';
 import {
-  getHabits, deleteHabit, getDashboardUsuario, getDashboardHistory,
+  getHabits, deleteHabit, getDashboardUsuario,
 } from '../../Services/HabitsService';
 import { errorMessage } from '../../config/api';
 import type { HabitResponse } from '../../Services/habits';
@@ -15,11 +14,18 @@ import NotificationBell from '../../components/HeaderDashboard/NotificationBell'
 import HabitoFilter, { type Filters } from '../../components/HabitoFilter/habitofilter';
 import './dashboard.css';
 
-async function loadDashboard() {
-  const [habits, summary] = await Promise.all([getHabits(), getDashboardUsuario()]);
-  const ate = summary.dataConsulta;
-  const week = await getDashboardHistory({ de: addDays(ate, -6), ate }).catch(() => null);
-  return { habits, summary, week };
+async function loadDashboard(revision: number) {
+  // Se a meia-noite separar as respostas, repetir o par uma vez antes de exibir os cartões.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const [habits, { summary, nextDay }] = await Promise.all([
+      getHabits(),
+      getDashboardUsuario().then(summary => ({ summary, nextDay: Date.now() + summary.msAteProximoDia })),
+    ]);
+    if (habits.every(habit => habit.dataConsulta === summary.dataConsulta) && nextDay > Date.now()) {
+      return { habits, summary, revision, nextDay };
+    }
+  }
+  throw new Error('Datas inconsistentes no painel.');
 }
 
 export default function Dashboard() {
@@ -35,7 +41,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true;
-    loadDashboard().then(result => {
+    loadDashboard(revision).then(result => {
       if (active) setData(result);
     }).catch(() => {
       if (active) setFailed(true);
@@ -45,11 +51,39 @@ export default function Dashboard() {
     return () => { active = false; };
   }, [revision]);
 
-  const refresh = () => {
+  const refresh = useCallback(() => {
     setBusy(true);
     setFailed(false);
     setRevision(current => current + 1);
-  };
+  }, []);
+
+  const nextDay = data?.nextDay;
+  useEffect(() => {
+    if (!nextDay || busy || failed) return;
+    let timer: number;
+    let refreshing = false;
+    const checkDay = () => {
+      window.clearTimeout(timer);
+      if (document.hidden || refreshing) return;
+      const remaining = nextDay - Date.now();
+      if (remaining > 0) {
+        timer = window.setTimeout(checkDay, remaining);
+        return;
+      }
+      refreshing = true;
+      setEditing(current => current === null ? null : undefined);
+      setError('');
+      refresh();
+    };
+    timer = window.setTimeout(checkDay, Math.max(0, nextDay - Date.now()));
+    document.addEventListener('visibilitychange', checkDay);
+    window.addEventListener('pageshow', checkDay);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', checkDay);
+      window.removeEventListener('pageshow', checkDay);
+    };
+  }, [nextDay, busy, failed, refresh]);
 
   const save = async (operation: () => Promise<unknown>, deleting = false) => {
     if (busy) return;
@@ -109,7 +143,7 @@ export default function Dashboard() {
                   </div>
                 )}
               </section>
-              <ProgressSection summary={data.summary} days={data.week?.days} retry={refresh} />
+              <ProgressSection key={data.revision} summary={data.summary} />
             </div>
           </>
         )}
