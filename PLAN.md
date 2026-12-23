@@ -1,8 +1,8 @@
-# Refatoração do MindFocus
+# Plano de evolução do MindFocus
 
 **Projeto acadêmico com dados fictícios e descartáveis.** O objetivo é demonstrar uma aplicação funcional, com código compreensível, regras consistentes e execução local reproduzível. Podemos recriar o banco e as filas durante o desenvolvimento. Uma edição normal na interface deve continuar preservando o progresso do usuário.
 
-**Etapa 8 concluída e validada localmente.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
+**Etapas 1 a 8 concluídas. A próxima subetapa é a 9A, de categorias por conta.** Para apresentar o projeto, siga o [início rápido](README.md#início-rápido) e o [roteiro de apresentação](README.md#roteiro-de-apresentação).
 
 | Etapa | Estado | Resultado esperado |
 | --- | --- | --- |
@@ -20,6 +20,17 @@
 | 8A | Concluída | Recuperação de falhas, rascunhos, histórico e estatísticas |
 | 8B | Concluída | Limpeza de código, configuração e arquivos do repositório |
 | 8C | Concluída | Documentação, regressão e validação final |
+| 9A | Planejada | Categorias por conta e persistência |
+| 9B | Planejada | Personalização e filtros na interface |
+| 9C | Planejada | Ordem manual persistente |
+| 9D | Planejada | Arquivamento e restauração |
+| 9E | Planejada | Validação conjunta e entrega |
+| 10 | Planejada | Frequências personalizadas e registros retroativos |
+| 11 | Planejada | Estatísticas e calendário anual |
+| 12 | Planejada | Pomodoro e sessões de foco |
+| 13 | Planejada | Lembretes e notificações programadas |
+| 14 | Planejada | Conquistas e gamificação |
+| 15 | Planejada | Tema, instalação e exportação |
 
 ## Arquitetura e limites
 
@@ -221,6 +232,86 @@ Foram preparados cenários de CORS, Actuator, remoção da rota de teste, migra�
 
 Na entrega, fazer commit sem `[skip ci]`, conferir o push e acompanhar o [GitHub Actions](https://github.com/nicolasRotta1/MindFocus/actions/workflows/ci.yml) até a conclusão.
 
+## 9. Organização e personalização dos hábitos
+
+**Objetivo** — organizar a tela Hoje, localizar hábitos por categoria e retirar atividades da rotina com a opção de retomá-las. O serviço de hábitos continua responsável por essas regras. As decisões de produto abaixo são propostas para a implementação.
+
+### 9A. Categorias por conta e persistência
+
+- [ ] Criar a próxima migração Flyway de hábitos (V7 prevista) para categorias com ID, proprietário, nome, cor e ícone. Cada hábito pode ter uma categoria ou ficar **Sem categoria**. Manter os hábitos existentes nessa segunda opção, com os registros e revisões preservados.
+- [ ] Implementar listagem, criação, edição e exclusão em `/api/categorias`. Remover espaços nas extremidades e rejeitar nomes vazios ou repetidos na mesma conta, ignorando maiúsculas e minúsculas. Validar cor e ícone contra uma seleção predefinida.
+- [ ] Aceitar `categoriaId` na criação e edição de hábitos. Na edição, omitir o campo preserva a associação e enviar `null` remove o vínculo. Validar o proprietário em todas as operações e manter a proteção contra edições concorrentes.
+- [ ] Ao excluir uma categoria, desvincular seus hábitos ativos e arquivados na mesma transação. Carregar os dados de categoria em conjunto na lista de hábitos e consultar o catálogo completo quando necessário.
+- **Aceite** — duas contas podem criar “Estudos” e só acessam suas próprias categorias. Renomear ou excluir uma categoria preserva hábitos, metas, registros e sequências. Preparar casos de migração, isolamento e conflitos.
+
+### 9B. Personalização e filtros na interface
+
+- [ ] Permitir criar e selecionar categorias no formulário de hábito, preservando o rascunho ao voltar. Oferecer edição de nome, cor e ícone e confirmar a exclusão informando o efeito sobre os hábitos vinculados.
+- [ ] Mostrar nome e ícone nos cartões, com cor de apoio, contraste legível e rótulos acessíveis. Prever nomes longos, lista vazia, falha de gravação e uso por teclado e celular.
+- [ ] Combinar o filtro de categoria, inclusive **Sem categoria**, com tipo, frequência e status. Filtrar a lista já carregada e manter o resumo e o gráfico globais. Limpar a seleção se a categoria for removida.
+- **Aceite** — criar “Estudos”, associar dois hábitos, filtrar, editar a cor e recarregar a página. Os cartões refletem a edição. Excluir “Estudos” torna ambos visíveis em **Sem categoria**.
+
+### 9C. Ordem manual persistente
+
+- [ ] Definir uma ordem inicial estável por data de criação e ID para a base existente. Persistir a posição por conta em nova migração. Inserir novos hábitos no fim.
+- [ ] Criar um modo **Organizar** para a lista completa de ativos. Permitir mover para cima e para baixo por teclado ou toque, salvar e cancelar. Oferecer limpar os filtros antes de ordenar e restaurá-los ao sair.
+- [ ] Salvar a ordem em uma única operação transacional. Validar a revisão da lista, a conta e o conjunto completo de IDs. Tratar duplicatas, itens ausentes, alterações em outra aba e falhas de rede sem gravar uma ordem parcial.
+- **Aceite** — mover o último hábito para o início, salvar e conferir em outra sessão. Cancelar preserva a ordem anterior. Uma lista desatualizada exige recarga antes de salvar. Reordenar não gera avisos nem altera o progresso.
+
+### 9D. Arquivamento e restauração
+
+- [ ] Registrar intervalos de arquivamento em nova migração para representar várias pausas. Usar o dia da API e manter o arquivamento independente de `PENDENTE` e `CONCLUIDO`.
+- [ ] Oferecer **Arquivar** no cartão e uma lista **Arquivados** com histórico, restauração e exclusão definitiva com confirmação. Exigir a revisão atual para arquivar e restaurar. Bloquear edições e registros de progresso enquanto o hábito estiver arquivado.
+- [ ] Retirar o hábito de Hoje e do resumo de ativos imediatamente. Preservar períodos encerrados. Na Rotina, excluir períodos inteiramente arquivados do cálculo de metas previstas e manter cada registro associado a uma única meta.
+- [ ] Durante a pausa, mostrar o total do período aberto no histórico individual e suspender sua contagem na Rotina até a restauração ou o fechamento. Se houver restauração no mesmo período, retomar esse total. Se o período terminar durante a pausa, manter o registro no fechamento original. Na ausência de registro, dispensar a meta se o hábito estiver arquivado no fechamento.
+- [ ] Restaurar o hábito no fim da lista, com a categoria ainda existente. Retomar com total vazio em um novo período. Períodos dispensados não contam como conclusão nem quebram a sequência. Aplicar a mesma regra ao cartão, ao histórico individual, à Rotina e às estatísticas.
+- **Aceite** — arquivar uma leitura semanal de 4/10, restaurar na mesma semana e conferir 4/10. Repetir atravessando uma segunda-feira e verificar o registro anterior e o novo período vazio. Cobrir também virada de mês, duas pausas, restauração no mesmo dia e conflito entre abas.
+
+### 9E. Validação conjunta e entrega
+
+- [ ] Preparar os testes junto com cada subetapa. Concentrar a execução da etapa 9 neste fechamento, seguindo [quando executar os testes](#quando-executar-os-testes).
+- [ ] Validar migrações em banco vazio e a partir da V6 populada. Conferir isolamento entre contas, mudanças concorrentes, falhas de gravação, exclusão de categoria, ordenação e restauração nos três tipos de frequência.
+- [ ] Ensaiar no Chrome em 390 e 1.280 px o percurso de criar categoria, associar hábitos, filtrar, reordenar, arquivar, consultar o histórico e restaurar. Conferir teclado, foco e persistência após recarga.
+- [ ] Comparar GETs e SELECTs com a [referência da etapa 8](#validação-local-da-etapa-8), usando 1 e 50 hábitos, várias categorias e itens arquivados. Investigar consultas por cartão e justificar eventuais mudanças nos limites por rota.
+- [ ] Atualizar contratos, guias e roteiro de apresentação. Registrar resultados e pendências, conferir o push e acompanhar o CI do último commit de código.
+
+## 10. Frequências personalizadas e registros retroativos
+
+- [ ] Permitir selecionar dias da semana e preservar a agenda vigente em cada período. Aplicar as regras de pausa da etapa 9 às metas previstas e sequências.
+- [ ] Permitir corrigir registros passados e incluir anotações. Definir limites de edição, usar a configuração válida na data e impedir duplicação do total semanal ou mensal.
+- **Aceite** — uma meta de segunda, quarta e sexta ignora a terça. Corrigir a quarta atualiza histórico, taxa e sequência sem alterar o total de outro período.
+
+## 11. Estatísticas e calendário anual
+
+- [ ] Criar mapa anual de atividade, evolução semanal e mensal, comparação entre períodos, melhor sequência e desempenho por categoria e dia da semana.
+- [ ] Distinguir progresso parcial, conclusão e ausência de meta. Definir como reagrupar dados após mudança de categoria e medir o custo das agregações.
+- **Aceite** — os totais de um mesmo intervalo conferem com a Rotina, inclusive após correções retroativas e pausas.
+
+## 12. Pomodoro e sessões de foco
+
+- [ ] Configurar duração de foco, pausas curtas e longas. Recuperar a sessão ao recarregar ou retomar a aba e manter histórico de tempo focado.
+- [ ] Vincular sessões a hábitos medidos em tempo. Somar os minutos concluídos ao total existente uma única vez, tratando concorrência, interrupções e virada de período.
+- **Aceite** — uma sessão de 25 minutos sobre 40 já registrados resulta em 65, inclusive após recarga ou repetição da confirmação.
+
+## 13. Lembretes e notificações programadas
+
+- [ ] Permitir horários recorrentes, avisos de encerramento e resumo semanal. Considerar fuso, dias previstos, arquivamento e metas já concluídas.
+- [ ] Reaproveitar o serviço de notificações e o RabbitMQ. Definir recuperação após indisponibilidade e evitar duplicatas. Oferecer notificações do navegador mediante permissão.
+- **Aceite** — cada ocorrência gera no máximo um aviso por canal. A recusa da permissão do navegador preserva o acesso pelo sino.
+
+## 14. Conquistas e gamificação
+
+- [ ] Definir critérios para primeira conclusão, sequências, semana perfeita, retomada e tempo de foco. Usar os históricos das etapas 10 a 12.
+- [ ] Exibir conquistas discretamente e definir o efeito de correções retroativas sobre conquistas já liberadas.
+- **Aceite** — recalcular o mesmo histórico mantém uma única conquista por conta e marco atingido.
+
+## 15. Tema, instalação e exportação
+
+- [ ] Oferecer tema claro, escuro e do sistema, com preferência persistida e contraste acessível.
+- [ ] Permitir instalação como PWA. Definir o que funciona sem conexão e como limpar dados locais ao sair ou trocar de conta.
+- [ ] Exportar hábitos e registros em CSV por intervalo, incluindo categorias, unidades e datas. Preservar acentos e tratar conteúdo interpretável como fórmula em planilhas.
+- **Aceite** — conferir os temas no celular e desktop, instalar e reabrir a aplicação e comparar o CSV com o histórico da conta selecionada.
+
 ## Verificação e entrega
 
 ### Validação local da etapa 8
@@ -278,4 +369,4 @@ Os fluxos HTTP e Chrome passaram nos perfis `docker` e `default`. O dashboard ma
 - **Subetapas intermediárias** — implementar as mudanças, escrever os testes necessários, revisar o diff e registrar as verificações pendentes. Fazer commit com `[skip ci]` e conferir o push. Adiar a execução dos testes, o lint, o build e a criação de contêineres até o fim da etapa principal.
 - **Fechamento da etapa principal** — executar as [verificações locais](README.md#executar-as-verificações) sobre as mudanças acumuladas, incluindo lint, build, testes Java, Testcontainers, migrações, fluxos integrados nos dois perfis e ensaio da apresentação. Usar dados sintéticos e ambientes descartáveis. Corrigir falhas, atualizar o plano, fazer o commit final de código sem `[skip ci]`, conferir o push e verificar o GitHub Actions.
 
-As etapas 8A e 8B seguiram o fluxo intermediário. A 8C reuniu a validação da etapa 8.
+Na etapa 9, aplicar o fluxo intermediário de 9A a 9D e fechar o conjunto na 9E. Se o último push contiver apenas documentação, garantir que o último commit de código acione o CI.
