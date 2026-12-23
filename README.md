@@ -205,7 +205,7 @@ As APIs de teste usam as portas `18080` e `18090`. Para alterá-las, defina `TES
 
 ### Desempenho do painel
 
-Na [validação da etapa 8](PLAN.md#validação-local-da-etapa-8), a quantidade de requisições e consultas permaneceu igual com 1 e 50 hábitos. A [suíte de desempenho](infra/tests/flows.mjs) verifica os [limites por rota](PLAN.md#7d-interface-desempenho-e-regressão) no build de produção. O volume de dados retornado pela lista cresce com a quantidade de hábitos.
+Na [validação da etapa 8](docs/VALIDACOES.md#validação-local-da-etapa-8), a quantidade de requisições e consultas permaneceu igual com 1 e 50 hábitos. A [suíte de desempenho](infra/tests/flows.mjs) verifica os [limites por rota](docs/VALIDACOES.md#7d-interface-desempenho-e-regressão) no build de produção. O volume de dados retornado pela lista cresce com a quantidade de hábitos.
 
 | Cenário | Requisições GET | Consultas SELECT |
 | --- | ---: | ---: |
